@@ -1,12 +1,10 @@
 package com.example.woshield;
 
-import android.content.DialogInterface;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.preference.PreferenceManager;
+import android.text.Editable;
 import android.text.InputType;
-import android.view.View;
 import android.widget.EditText;
 import android.widget.Toast;
 
@@ -54,11 +52,25 @@ public class EmergencyContactActivity extends AppCompatActivity implements Conta
         rvContacts.setAdapter(adapter);
 
         btnSaveContact.setOnClickListener(v -> {
-            String name = etEmergencyName.getText().toString().trim();
-            String number = etEmergencyContact.getText().toString().trim();
+            String name = getTrimmedText(etEmergencyName);
+            String number = getTrimmedText(etEmergencyContact);
 
-            if (name.isEmpty() || number.isEmpty() || !number.matches("\\d{10}")) {
-                Toast.makeText(this, "Enter valid name and 10-digit contact", Toast.LENGTH_SHORT).show();
+            etEmergencyName.setError(null);
+            etEmergencyContact.setError(null);
+
+            String nameError = EmergencyContactValidator.validateName(name);
+            if (nameError != null) {
+                etEmergencyName.setError(nameError);
+                etEmergencyName.requestFocus();
+                Toast.makeText(this, nameError, Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            String numberError = EmergencyContactValidator.validateMobileNumber(number);
+            if (numberError != null) {
+                etEmergencyContact.setError(numberError);
+                etEmergencyContact.requestFocus();
+                Toast.makeText(this, numberError, Toast.LENGTH_SHORT).show();
                 return;
             }
 
@@ -148,29 +160,40 @@ public class EmergencyContactActivity extends AppCompatActivity implements Conta
         }
     }
 
+    private String getTrimmedText(TextInputEditText field) {
+        Editable text = field.getText();
+        return text == null ? "" : text.toString().trim();
+    }
+
     private void clearFields() {
         etEmergencyName.setText("");
         etEmergencyContact.setText("");
+        etEmergencyName.setError(null);
+        etEmergencyContact.setError(null);
     }
 
     @Override
     public void onEdit(int position, JSONObject contact) {
-        try {
-            etEmergencyName.setText(contact.getString("name"));
-            etEmergencyContact.setText(contact.getString("number"));
-            editingPosition = position;
-            btnSaveContact.setText("UPDATE CONTACT");
-        } catch (JSONException e) {
-            e.printStackTrace();
-        }
+        etEmergencyName.setError(null);
+        etEmergencyContact.setError(null);
+        etEmergencyName.setText(contact.optString("name", ""));
+        etEmergencyContact.setText(contact.optString("number", ""));
+        editingPosition = position;
+        btnSaveContact.setText("UPDATE CONTACT");
     }
 
     @Override
     public void onDelete(int position) {
+        if (position < 0 || position >= contactList.size()) {
+            return;
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Delete Contact")
                 .setMessage("Remove this emergency contact?")
                 .setPositiveButton("Delete", (dialog, which) -> {
+                    if (position >= contactList.size()) {
+                        return;
+                    }
                     contactList.remove(position);
                     saveContactsToPrefs();
                     adapter.notifyItemRemoved(position);
@@ -178,6 +201,9 @@ public class EmergencyContactActivity extends AppCompatActivity implements Conta
                         clearFields();
                         editingPosition = -1;
                         btnSaveContact.setText("ADD CONTACT");
+                    } else if (editingPosition > position) {
+                        // Keep pointing to the same item after an earlier row is removed.
+                        editingPosition--;
                     }
                 })
                 .setNegativeButton("Cancel", null)

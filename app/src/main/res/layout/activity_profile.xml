@@ -8,14 +8,14 @@
     <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@android:color/transparent"
+        android:background="@color/ws_toolbar_scrim"
         app:elevation="0dp">
 
         <androidx.appcompat.widget.Toolbar
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            app:title="Your Profile"
-            app:titleTextColor="@color/white" />
+            app:title="My Safety Profile"
+            app:titleTextColor="@color/ws_text_on_dark" />
     </com.google.android.material.appbar.AppBarLayout>
 
     <androidx.core.widget.NestedScrollView
@@ -31,13 +31,13 @@
             android:padding="24dp">
 
             <com.google.android.material.card.MaterialCardView
-                android:layout_width="150dp"
-                android:layout_height="150dp"
-                app:cardCornerRadius="75dp"
+                android:layout_width="140dp"
+                android:layout_height="140dp"
+                android:layout_marginTop="12dp"
+                app:cardCornerRadius="70dp"
                 app:cardElevation="8dp"
-                android:layout_marginTop="20dp"
-                app:strokeWidth="4dp"
-                app:strokeColor="@color/white">
+                app:strokeColor="@color/ws_primary_light"
+                app:strokeWidth="4dp">
 
                 <ImageView
                     android:id="@+id/img_profile_photo"
@@ -52,72 +52,88 @@
                 style="@style/Widget.MaterialComponents.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:text="Change Photo"
-                android:textColor="@color/white" />
+                android:textColor="@color/ws_primary_light"
+                android:textStyle="bold" />
 
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                app:cardBackgroundColor="#CCFFFFFF"
+                android:layout_marginTop="20dp"
+                app:cardBackgroundColor="@color/ws_surface_card"
                 app:cardCornerRadius="24dp"
-                app:cardElevation="4dp">
+                app:cardElevation="8dp"
+                app:strokeColor="@color/ws_card_stroke"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="24dp">
+                    android:padding="22dp">
 
                     <com.google.android.material.textfield.TextInputLayout
                         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="Full Name"
+                        app:boxCornerRadiusBottomEnd="14dp"
+                        app:boxCornerRadiusBottomStart="14dp"
+                        app:boxCornerRadiusTopEnd="14dp"
+                        app:boxCornerRadiusTopStart="14dp"
+                        app:boxStrokeColor="@color/ws_primary"
+                        app:hintTextColor="@color/ws_primary"
                         app:startIconDrawable="@drawable/user"
-                        app:boxCornerRadiusTopStart="16dp"
-                        app:boxCornerRadiusTopEnd="16dp"
-                        app:boxCornerRadiusBottomStart="16dp"
-                        app:boxCornerRadiusBottomEnd="16dp">
+                        app:startIconTint="@color/ws_primary">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/et_name"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="textPersonName" />
+                            android:inputType="textPersonName"
+                            android:maxLines="1"
+                            android:textColor="@color/ws_text_primary" />
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
                         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="20dp"
+                        android:layout_marginTop="16dp"
                         android:hint="Mobile Number"
+                        app:boxCornerRadiusBottomEnd="14dp"
+                        app:boxCornerRadiusBottomStart="14dp"
+                        app:boxCornerRadiusTopEnd="14dp"
+                        app:boxCornerRadiusTopStart="14dp"
+                        app:boxStrokeColor="@color/ws_primary"
+                        app:hintTextColor="@color/ws_primary"
                         app:startIconDrawable="@drawable/baseline_call_24"
-                        app:boxCornerRadiusTopStart="16dp"
-                        app:boxCornerRadiusTopEnd="16dp"
-                        app:boxCornerRadiusBottomStart="16dp"
-                        app:boxCornerRadiusBottomEnd="16dp">
+                        app:startIconTint="@color/ws_primary">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/et_mobile_number"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="phone" />
+                            android:digits="0123456789"
+                            android:inputType="number"
+                            android:maxLength="10"
+                            android:maxLines="1"
+                            android:textColor="@color/ws_text_primary" />
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_save_profile"
                         android:layout_width="match_parent"
-                        android:layout_height="60dp"
-                        android:layout_marginTop="40dp"
+                        android:layout_height="56dp"
+                        android:layout_marginTop="28dp"
                         android:text="Update Profile"
                         android:textAllCaps="false"
-                        android:textSize="18sp"
+                        android:textColor="@color/white"
+                        android:textSize="17sp"
                         android:textStyle="bold"
-                        app:cornerRadius="30dp"
-                        app:backgroundTint="#38b4F3" />
+                        app:backgroundTint="@color/ws_primary"
+                        app:cornerRadius="28dp" />
 
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>

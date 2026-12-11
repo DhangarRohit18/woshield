@@ -10,15 +10,15 @@
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
-        android:background="#80000000"
+        android:background="@color/ws_toolbar_scrim"
         app:title="Pending Danger Zones"
-        app:titleTextColor="@color/white" />
+        app:titleTextColor="@color/ws_text_on_dark" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvDangerZones"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:padding="8dp" />
+        android:padding="12dp" />
 
 </LinearLayout>

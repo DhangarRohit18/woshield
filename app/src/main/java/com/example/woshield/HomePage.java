@@ -250,63 +250,64 @@ public class HomePage extends AppCompatActivity {
 
     private void startSOSProcess(String audioUrl) {
         runOnUiThread(() -> tvSosStatus.setText("Fetching Location..."));
-        
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            finalizeSOS(0, 0, audioUrl);
-            return;
-        }
 
-        fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
-                .addOnSuccessListener(location -> {
-                    if (location != null) {
-                        finalizeSOS(location.getLatitude(), location.getLongitude(), audioUrl);
-                    } else {
-                        finalizeSOS(0, 0, audioUrl);
-                    }
-                })
-                .addOnFailureListener(e -> finalizeSOS(0, 0, audioUrl));
+        EmergencyLocationHelper.fetchBestLocation(this, fusedLocationClient, location -> {
+            if (location != null) {
+                finalizeSOS(location.getLatitude(), location.getLongitude(), true, audioUrl);
+            } else {
+                finalizeSOS(0, 0, false, audioUrl);
+            }
+        });
     }
 
-    private void finalizeSOS(double lat, double lon, String audioUrl) {
+    private void finalizeSOS(double lat, double lon, boolean hasLocation, String audioUrl) {
         logSOSWithLocation(lat, lon, audioUrl);
-        sendEmergencyAlerts(lat, lon, audioUrl);
-        
+        SmsHelper.SmsDispatchResult result = sendEmergencyAlerts(lat, lon, hasLocation, audioUrl);
+
         runOnUiThread(() -> {
-            tvSosStatus.setText("✅ SOS ALERT SENT");
-            Toast.makeText(HomePage.this, "Emergency Alert Dispatched!", Toast.LENGTH_LONG).show();
+            if (result.permissionMissing) {
+                tvSosStatus.setText("SMS Permission Required");
+                Toast.makeText(HomePage.this, "Please grant SMS permission to send SOS alerts!", Toast.LENGTH_LONG).show();
+                requestRequiredPermissions();
+            } else if (result.noContacts) {
+                tvSosStatus.setText("No Trusted Contacts");
+                Toast.makeText(HomePage.this, "Add emergency contacts first to send SOS SMS!", Toast.LENGTH_LONG).show();
+            } else if (result.hasQueuedAny()) {
+                String label = result.queuedCount + " contact" + (result.queuedCount == 1 ? "" : "s");
+                tvSosStatus.setText("SOS SENT (" + label + ")");
+                Toast.makeText(HomePage.this, "Emergency alert sent to " + label + "!", Toast.LENGTH_LONG).show();
+            } else {
+                tvSosStatus.setText("SMS Dispatch Failed");
+                Toast.makeText(HomePage.this, "Failed to queue SOS SMS. Check SIM/network.", Toast.LENGTH_LONG).show();
+            }
         });
     }
 
     private void logSOSWithLocation(double lat, double lon, String audioUrl) {
+        String timestamp = String.valueOf(System.currentTimeMillis());
+        SOSLog log = new SOSLog(timestamp, audioUrl != null ? "Manual SOS with Audio" : "Quick SOS Triggered", lat, lon, audioUrl != null ? audioUrl : "");
+
+        mDatabase.child("emergency_logs").push().setValue(log)
+                .addOnFailureListener(e -> Log.e(TAG, "Emergency log failed", e));
+
         if (mAuth.getCurrentUser() == null) return;
         String userId = mAuth.getCurrentUser().getUid();
-        String timestamp = String.valueOf(System.currentTimeMillis());
-        
-        SOSLog log = new SOSLog(timestamp, audioUrl != null ? "Manual SOS with Audio" : "Quick SOS Triggered", lat, lon, audioUrl != null ? audioUrl : "");
         mDatabase.child("alerts").child(userId).push().setValue(log)
                 .addOnSuccessListener(aVoid -> Log.d(TAG, "Alert logged in Firebase"))
                 .addOnFailureListener(e -> Log.e(TAG, "Firebase log failed", e));
     }
 
-    private void sendEmergencyAlerts(double lat, double lon, String audioUrl) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        String contactsJson = prefs.getString("emergency_contacts", "[]");
-        
-        String mapsLink = (lat != 0) ? "https://maps.google.com/?q=" + lat + "," + lon : "Location unavailable";
-        String message = "🚨 EMERGENCY SOS! 🚨\nI am in danger! Help needed!\nLocation: " + mapsLink;
-        if (audioUrl != null) {
-            message += "\nVoice Evidence: " + audioUrl;
-        }
-
-        try {
-            JSONArray array = new JSONArray(contactsJson);
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject contact = array.getJSONObject(i);
-                SmsHelper.sendSMS(this, contact.getString("number"), message);
-            }
-        } catch (JSONException e) {
-            Log.e(TAG, "Error parsing contacts", e);
-        }
+    private SmsHelper.SmsDispatchResult sendEmergencyAlerts(double lat, double lon, boolean hasLocation, String audioUrl) {
+        String message = EmergencyMessageFormatter.buildEmergencyMessage(
+                "EMERGENCY SOS ALERT!",
+                audioUrl != null ? "Manual SOS with Audio" : "Manual Quick SOS",
+                null,
+                lat,
+                lon,
+                hasLocation,
+                audioUrl
+        );
+        return SmsHelper.sendEmergencyAlertToSavedContacts(this, message);
     }
 
     private void deleteFailedRecording() {

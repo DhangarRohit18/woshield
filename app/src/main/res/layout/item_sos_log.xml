@@ -4,9 +4,11 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="12dp"
-    app:cardCornerRadius="16dp"
+    app:cardBackgroundColor="@color/ws_surface_card"
+    app:cardCornerRadius="18dp"
     app:cardElevation="4dp"
-    app:cardBackgroundColor="#CCFFFFFF">
+    app:strokeColor="@color/ws_card_stroke"
+    app:strokeWidth="1dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -19,8 +21,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Date/Time"
-            android:textColor="#333333"
-            android:textSize="18sp"
+            android:textColor="@color/ws_text_primary"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <TextView
@@ -28,10 +30,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif-medium"
             android:text="Status/Reason"
-            android:textColor="#D32F2F"
-            android:textSize="14sp"
-            android:fontFamily="sans-serif-medium" />
+            android:textColor="@color/ws_sos_red"
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/tv_log_location"
@@ -39,7 +41,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="Coordinates"
-            android:textColor="#666666"
+            android:textColor="@color/ws_text_secondary"
             android:textSize="12sp" />
 
         <TextView
@@ -47,9 +49,9 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="Tap to view location on map"
-            android:textColor="#1976D2"
+            android:textColor="@color/ws_primary"
             android:textSize="12sp"
-            android:textStyle="italic" />
+            android:textStyle="bold" />
 
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

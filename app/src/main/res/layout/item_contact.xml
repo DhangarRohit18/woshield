@@ -3,17 +3,33 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
-    app:cardCornerRadius="12dp"
-    app:cardElevation="2dp"
-    app:cardBackgroundColor="#CCFFFFFF">
+    android:layout_marginBottom="10dp"
+    app:cardBackgroundColor="@color/ws_surface_card"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="3dp"
+    app:strokeColor="@color/ws_card_stroke"
+    app:strokeWidth="1dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="16dp">
+        android:padding="14dp">
+
+        <FrameLayout
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginEnd="12dp"
+            android:background="@drawable/bg_icon_badge">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:src="@drawable/baseline_call_24"
+                app:tint="@color/ws_primary" />
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="0dp"
@@ -26,16 +42,17 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Name"
-                android:textColor="#333333"
-                android:textSize="18sp"
+                android:textColor="@color/ws_text_primary"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tv_number"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:text="Number"
-                android:textColor="#666666"
+                android:textColor="@color/ws_text_secondary"
                 android:textSize="14sp" />
         </LinearLayout>
 
@@ -44,16 +61,18 @@
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Edit Contact"
             android:src="@android:drawable/ic_menu_edit"
-            app:tint="#4CAF50" />
+            app:tint="@color/ws_safe_teal" />
 
         <ImageButton
             android:id="@+id/btn_delete"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Delete Contact"
             android:src="@android:drawable/ic_menu_delete"
-            app:tint="#F44336" />
+            app:tint="@color/ws_sos_red" />
 
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

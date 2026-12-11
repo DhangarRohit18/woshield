@@ -42,7 +42,7 @@ public class LoginActivity extends AppCompatActivity {
     private static final int PERMISSION_REQUEST_CODE = 123;
     private EditText etEmail, etPassword;
     private Button btnLogin, btnOfflineSos;
-    private TextView tvForgotPassword;
+    private TextView tvForgotPassword, tvRegister;
     private FirebaseAuth mAuth;
     private DatabaseReference mDatabase;
     private FusedLocationProviderClient fusedLocationClient;
@@ -57,6 +57,7 @@ public class LoginActivity extends AppCompatActivity {
         btnLogin = findViewById(R.id.btnLogin);
         btnOfflineSos = findViewById(R.id.btnOfflineSos);
         tvForgotPassword = findViewById(R.id.tvForgotPassword);
+        tvRegister = findViewById(R.id.registerText);
 
         mAuth = FirebaseAuth.getInstance();
         mDatabase = FirebaseDatabase.getInstance().getReference();
@@ -64,12 +65,13 @@ public class LoginActivity extends AppCompatActivity {
 
         btnLogin.setOnClickListener(v -> loginUser());
         tvForgotPassword.setOnClickListener(v -> resetPassword());
+        tvRegister.setOnClickListener(v -> goToSignup(v));
         
         btnOfflineSos.setOnClickListener(v -> handleOfflineSos());
     }
 
     private void handleOfflineSos() {
-        if (checkPermissions()) {
+        if (SmsHelper.hasSmsPermission(this)) {
             triggerOfflineSos();
         } else {
             requestPermissions();
@@ -77,77 +79,66 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void triggerOfflineSos() {
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        List<String> contacts = SmsHelper.getSavedEmergencyNumbers(this);
+        if (contacts.isEmpty()) {
+            Toast.makeText(this, "No emergency contacts found locally! Sign in to add contacts.", Toast.LENGTH_LONG).show();
             return;
         }
 
-        Toast.makeText(this, "Fetching location...", Toast.LENGTH_SHORT).show();
-        
-        fusedLocationClient.getLastLocation().addOnSuccessListener(location -> {
-            if (location != null) {
-                sendOfflineAlerts(location);
+        Toast.makeText(this, "Fetching location & sending Offline SOS...", Toast.LENGTH_SHORT).show();
+        EmergencyLocationHelper.fetchBestLocation(this, fusedLocationClient, location -> sendOfflineAlerts(location));
+    }
+
+    private void sendOfflineAlerts(Location location) {
+        boolean hasLocation = location != null;
+        double lat = hasLocation ? location.getLatitude() : 0.0;
+        double lon = hasLocation ? location.getLongitude() : 0.0;
+
+        String message = EmergencyMessageFormatter.buildEmergencyMessage(
+                "OFFLINE EMERGENCY ALERT!",
+                "Offline SOS Triggered",
+                null,
+                lat,
+                lon,
+                hasLocation,
+                null
+        );
+
+        SmsHelper.SmsDispatchResult result = SmsHelper.sendEmergencyAlertToSavedContacts(this, message);
+        runOnUiThread(() -> {
+            if (result.permissionMissing) {
+                Toast.makeText(this, "SMS permission denied. Cannot send SOS.", Toast.LENGTH_SHORT).show();
+            } else if (result.noContacts) {
+                Toast.makeText(this, "No emergency contacts found locally!", Toast.LENGTH_LONG).show();
+            } else if (result.hasQueuedAny()) {
+                Toast.makeText(this, "Offline SOS sent to " + result.queuedCount + " contact(s)!", Toast.LENGTH_LONG).show();
             } else {
-                Toast.makeText(this, "Could not get location. Ensure GPS is ON.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Failed to send Offline SOS. Check SIM/network.", Toast.LENGTH_LONG).show();
             }
         });
     }
 
-    private void sendOfflineAlerts(Location location) {
-        List<String> contacts = getEmergencyContacts();
-        if (contacts.isEmpty()) {
-            Toast.makeText(this, "No emergency contacts found locally!", Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        String locUrl = "https://maps.google.com/?q=" + location.getLatitude() + "," + location.getLongitude();
-        String message = "OFFLINE EMERGENCY ALERT!\nI am in danger. My location: " + locUrl;
-
-        try {
-            SmsManager smsManager = SmsManager.getDefault();
-            for (String number : contacts) {
-                smsManager.sendTextMessage(number, null, message, null, null);
-            }
-            Toast.makeText(this, "Offline SOS sent to " + contacts.size() + " contacts!", Toast.LENGTH_LONG).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "Failed to send SMS: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private List<String> getEmergencyContacts() {
-        List<String> contacts = new ArrayList<>();
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        String contactsJson = prefs.getString("emergency_contacts", "[]");
-        try {
-            JSONArray array = new JSONArray(contactsJson);
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject obj = array.getJSONObject(i);
-                contacts.add(obj.getString("number"));
-            }
-        } catch (JSONException e) {
-            e.printStackTrace();
-        }
-        return contacts;
-    }
-
-    private boolean checkPermissions() {
-        return ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED &&
-               ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-    }
-
     private void requestPermissions() {
-        ActivityCompat.requestPermissions(this, 
-                new String[]{Manifest.permission.SEND_SMS, Manifest.permission.ACCESS_FINE_LOCATION}, 
-                PERMISSION_REQUEST_CODE);
+        List<String> needed = new ArrayList<>();
+        if (!SmsHelper.hasSmsPermission(this)) {
+            needed.add(Manifest.permission.SEND_SMS);
+        }
+        if (!EmergencyLocationHelper.hasLocationPermission(this)) {
+            needed.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+        if (!needed.isEmpty()) {
+            ActivityCompat.requestPermissions(this, needed.toArray(new String[0]), PERMISSION_REQUEST_CODE);
+        }
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == PERMISSION_REQUEST_CODE) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (SmsHelper.hasSmsPermission(this)) {
                 triggerOfflineSos();
             } else {
-                Toast.makeText(this, "Permissions denied. Cannot send SOS.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "SMS permission denied. Cannot send SOS.", Toast.LENGTH_SHORT).show();
             }
         }
     }
@@ -159,9 +150,16 @@ public class LoginActivity extends AppCompatActivity {
         if (TextUtils.isEmpty(email)) { etEmail.setError("Email required"); return; }
         if (TextUtils.isEmpty(password)) { etPassword.setError("Password required"); return; }
 
-        if (email.equals("admin@woshield.com") && password.equals("admin123")) {
+        String staticRole = StaticLoginHelper.authenticate(email, password);
+        if (StaticLoginHelper.ROLE_ADMIN.equals(staticRole)) {
             Toast.makeText(this, "Admin Login Successful", Toast.LENGTH_SHORT).show();
             startActivity(new Intent(LoginActivity.this, AdminDashboard.class));
+            finish();
+            return;
+        }
+        if (StaticLoginHelper.ROLE_USER.equals(staticRole)) {
+            Toast.makeText(this, "Login Successful!", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(LoginActivity.this, HomePage.class));
             finish();
             return;
         }

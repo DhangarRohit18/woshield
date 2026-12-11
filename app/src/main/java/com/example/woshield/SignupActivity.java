@@ -81,15 +81,32 @@ public class SignupActivity extends AppCompatActivity {
     }
 
     private void sendEmergencySms() {
-        String phoneNumber = "9975819201"; 
-        String emergencyMessage = "I am in danger! Please help!";
-
-        try {
-            SmsManager smsManager = SmsManager.getDefault();
-            smsManager.sendTextMessage(phoneNumber, null, emergencyMessage, null, null);
-            Toast.makeText(this, "Emergency SMS Sent!", Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
+        String message = EmergencyMessageFormatter.buildEmergencyMessage(
+                "SHAKE EMERGENCY ALERT!",
+                "Emergency Shake Triggered",
+                null,
+                0.0,
+                0.0,
+                false,
+                null
+        );
+        SmsHelper.SmsDispatchResult result = SmsHelper.sendEmergencyAlertToSavedContacts(this, message);
+        if (result.permissionMissing) {
+            Toast.makeText(this, "Grant SMS permission to send shake alerts", Toast.LENGTH_SHORT).show();
+        } else if (result.noContacts) {
+            Toast.makeText(this, "No emergency contacts saved yet", Toast.LENGTH_SHORT).show();
+        } else if (result.hasQueuedAny()) {
+            Toast.makeText(this, "Emergency SMS sent to " + result.queuedCount + " contact(s)!", Toast.LENGTH_SHORT).show();
+        } else {
             Toast.makeText(this, "Failed to send SMS", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (shakeDetector != null) {
+            shakeDetector.unregisterSensor(this);
         }
     }
 
