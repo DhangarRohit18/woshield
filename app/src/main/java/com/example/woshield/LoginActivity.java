@@ -50,6 +50,13 @@ public class LoginActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (SessionManager.isLoggedIn(this)) {
+            startActivity(SessionManager.createLandingIntent(this));
+            finish();
+            return;
+        }
+
         setContentView(R.layout.activity_login);
 
         etEmail = findViewById(R.id.etEmail);
@@ -68,6 +75,26 @@ public class LoginActivity extends AppCompatActivity {
         tvRegister.setOnClickListener(v -> goToSignup(v));
         
         btnOfflineSos.setOnClickListener(v -> handleOfflineSos());
+
+        View btnSeedDemoData = findViewById(R.id.btnSeedDemoData);
+        if (btnSeedDemoData != null) {
+            btnSeedDemoData.setOnClickListener(v -> DemoDataSeeder.seedAll(this, true, null));
+        }
+
+        View cardNavUser = findViewById(R.id.cardNavUserDashboard);
+        if (cardNavUser != null) {
+            cardNavUser.setOnClickListener(v -> DemoDataSeeder.prepareAndLaunch(this, HomePage.class));
+        }
+
+        View cardNavFamily = findViewById(R.id.cardNavFamilyDashboard);
+        if (cardNavFamily != null) {
+            cardNavFamily.setOnClickListener(v -> DemoDataSeeder.prepareAndLaunch(this, FamilyDashboardActivity.class));
+        }
+
+        View cardNavAdmin = findViewById(R.id.cardNavAdminDashboard);
+        if (cardNavAdmin != null) {
+            cardNavAdmin.setOnClickListener(v -> DemoDataSeeder.prepareAndLaunch(this, AdminDashboard.class));
+        }
     }
 
     private void handleOfflineSos() {
@@ -152,12 +179,14 @@ public class LoginActivity extends AppCompatActivity {
 
         String staticRole = StaticLoginHelper.authenticate(email, password);
         if (StaticLoginHelper.ROLE_ADMIN.equals(staticRole)) {
+            SessionManager.saveSession(this, email, StaticLoginHelper.ROLE_ADMIN, SessionManager.AUTH_STATIC);
             Toast.makeText(this, "Admin Login Successful", Toast.LENGTH_SHORT).show();
             startActivity(new Intent(LoginActivity.this, AdminDashboard.class));
             finish();
             return;
         }
         if (StaticLoginHelper.ROLE_USER.equals(staticRole)) {
+            SessionManager.saveSession(this, email, StaticLoginHelper.ROLE_USER, SessionManager.AUTH_STATIC);
             Toast.makeText(this, "Login Successful!", Toast.LENGTH_SHORT).show();
             startActivity(new Intent(LoginActivity.this, HomePage.class));
             finish();
@@ -178,25 +207,26 @@ public class LoginActivity extends AppCompatActivity {
     private void checkUserRole() {
         FirebaseUser user = mAuth.getCurrentUser();
         if (user != null) {
+            String userEmail = user.getEmail() != null ? user.getEmail() : "";
             mDatabase.child("Users").child(user.getUid()).addListenerForSingleValueEvent(new ValueEventListener() {
                 @Override
                 public void onDataChange(@NonNull DataSnapshot snapshot) {
-                    if (snapshot.exists()) {
-                        String role = snapshot.child("role").getValue(String.class);
-                        if ("admin".equals(role)) {
-                            startActivity(new Intent(LoginActivity.this, AdminDashboard.class));
-                        } else {
-                            startActivity(new Intent(LoginActivity.this, HomePage.class));
-                        }
-                        finish();
+                    String role = snapshot.exists() ? snapshot.child("role").getValue(String.class) : null;
+                    if (StaticLoginHelper.ROLE_ADMIN.equals(role)) {
+                        SessionManager.saveSession(LoginActivity.this, userEmail, StaticLoginHelper.ROLE_ADMIN, SessionManager.AUTH_FIREBASE);
+                        startActivity(new Intent(LoginActivity.this, AdminDashboard.class));
                     } else {
+                        SessionManager.saveSession(LoginActivity.this, userEmail, StaticLoginHelper.ROLE_USER, SessionManager.AUTH_FIREBASE);
                         startActivity(new Intent(LoginActivity.this, HomePage.class));
-                        finish();
                     }
+                    finish();
                 }
                 @Override
                 public void onCancelled(@NonNull DatabaseError error) {
+                    SessionManager.saveSession(LoginActivity.this, userEmail, StaticLoginHelper.ROLE_USER, SessionManager.AUTH_FIREBASE);
                     Toast.makeText(LoginActivity.this, "Database Error", Toast.LENGTH_SHORT).show();
+                    startActivity(new Intent(LoginActivity.this, HomePage.class));
+                    finish();
                 }
             });
         }

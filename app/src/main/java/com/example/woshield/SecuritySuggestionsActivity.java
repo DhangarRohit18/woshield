@@ -23,6 +23,8 @@ public class SecuritySuggestionsActivity extends AppCompatActivity {
         guidelines.add(new Guideline("Workplace Safety", "Know workplace exits and security protocols. Report any inappropriate behavior immediately."));
         guidelines.add(new Guideline("Online Safety", "Use strong passwords and 2FA. Be selective about sharing your real-time location."));
         guidelines.add(new Guideline("Home Security", "Keep doors and windows locked. Do not open doors to strangers without verification."));
+        guidelines.add(new Guideline("Late-Hour Commute & Transit", "Stick to well-lit arterial roads, keep Smart Check-In enabled, and share your trip with trusted guardians."));
+        guidelines.add(new Guideline("Medical & Senior Readiness", "Keep ICE medical notes and trusted family contacts updated. Dial 112 or 108 immediately during health emergencies."));
 
         GuidelineAdapter adapter = new GuidelineAdapter(guidelines);
         recyclerView.setAdapter(adapter);

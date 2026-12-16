@@ -53,7 +53,7 @@ public class WalkWithMeActivity extends AppCompatActivity implements OnMapReadyC
 
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
         mDatabase = FirebaseDatabase.getInstance().getReference("LiveLocations");
-        userId = FirebaseAuth.getInstance().getUid();
+        userId = SessionManager.resolveUid(this);
 
         SupportMapFragment mapFragment = (SupportMapFragment) getSupportFragmentManager()
                 .findFragmentById(R.id.walkMap);

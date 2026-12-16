@@ -117,7 +117,10 @@ public class SurakshaService extends Service {
         @Override
         public void onLocationResult(@NonNull LocationResult locationResult) {
             Location userLoc = locationResult.getLastLocation();
-            if (userLoc != null) checkIfInRedZone(userLoc);
+            if (userLoc != null) {
+                MovementTrailTracker.getInstance().recordLocation(userLoc);
+                checkIfInRedZone(userLoc);
+            }
         }
     };
 
@@ -172,12 +175,32 @@ public class SurakshaService extends Service {
     }
 
     private void processThreatDetected(String category, String keyword) {
-        if (isRecording) return; 
-
-        Log.d(TAG, "Analysis Triggered: " + category + ". Keyword: " + keyword);
-        
+        if (isRecording) return;
+        isRecording = true;
+        Log.i(TAG, "Analysis Triggered: " + category + " [" + keyword + "]. Dispatching emergency pipeline.");
         stopListening();
-        start10SecondRecording(category, keyword);
+
+        EmergencyHelper.dispatchFullEmergency(
+                this,
+                "Voice SOS (Distress Voice Detected)",
+                "Acoustic Threat: " + category + " [" + keyword + "] • On-Device Voice Distress Recognized",
+                null,
+                new EmergencyHelper.EmergencyCallback() {
+                    @Override
+                    public void onSuccess(double lat, double lon, int contactsNotified) {
+                        Log.d(TAG, "Voice SOS dispatched (" + contactsNotified + " SMS sent). Location: " + lat + ", " + lon);
+                        isRecording = false;
+                        startListening();
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        Log.w(TAG, "Voice SOS dispatch error: " + error);
+                        isRecording = false;
+                        startListening();
+                    }
+                }
+        );
     }
 
     private void start10SecondRecording(String category, String keyword) {
@@ -254,7 +277,7 @@ public class SurakshaService extends Service {
             double lon = hasLocation ? location.getLongitude() : 0.0;
 
             String message = EmergencyMessageFormatter.buildEmergencyMessage(
-                    "EMPOWHER VOICE SHIELD ALERT!",
+                    "SAFEVAANI VOICE SHIELD ALERT!",
                     reason,
                     keyword,
                     lat,

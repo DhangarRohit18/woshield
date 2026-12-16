@@ -9,12 +9,35 @@ public class WoShieldApplication extends Application implements OnMapsSdkInitial
     @Override
     public void onCreate() {
         super.onCreate();
-        // Initialize Maps SDK early to avoid main thread blocking
-        MapsInitializer.initialize(getApplicationContext(), MapsInitializer.Renderer.LATEST, this);
+        // Use Renderer.LEGACY with safe fallback to avoid Phenotype.API / broker exceptions
+        try {
+            MapsInitializer.initialize(getApplicationContext(), MapsInitializer.Renderer.LEGACY, this);
+        } catch (Exception e) {
+            try {
+                MapsInitializer.initialize(getApplicationContext(), null, null);
+            } catch (Exception ignored) {
+            }
+        }
+
+        try {
+            OfflineEmergencyManager.registerNetworkCallback(this);
+            OfflineEmergencyManager.flushPendingQueue(this);
+        } catch (Exception e) {
+            android.util.Log.w("WoShieldApplication", "Failed initializing emergency auto-sync listener", e);
+        }
+
+        try {
+            OfflineMeshSosManager.startMeshReceiver(this);
+        } catch (Exception e) {
+            android.util.Log.w("WoShieldApplication", "Failed starting offline mesh receiver", e);
+        }
     }
 
     @Override
     public void onMapsSdkInitialized(MapsInitializer.Renderer renderer) {
+        if (renderer == null) {
+            return;
+        }
         switch (renderer) {
             case LATEST:
                 android.util.Log.d("MapsDemo", "The latest version of the renderer is used.");

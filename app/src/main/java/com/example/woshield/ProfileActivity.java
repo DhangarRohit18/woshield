@@ -57,7 +57,11 @@ public class ProfileActivity extends AppCompatActivity {
         mAuth = FirebaseAuth.getInstance();
         FirebaseUser user = mAuth.getCurrentUser();
         if (user == null) {
-            startActivity(new Intent(this, LoginActivity.class));
+            if (SessionManager.isLoggedIn(this)) {
+                Toast.makeText(this, "Cloud profile requires a registered email account", Toast.LENGTH_SHORT).show();
+            } else {
+                startActivity(new Intent(this, LoginActivity.class));
+            }
             finish();
             return;
         }
@@ -66,9 +70,15 @@ public class ProfileActivity extends AppCompatActivity {
         mDatabase = FirebaseDatabase.getInstance().getReference("Users").child(currentUserId);
         mStorage = FirebaseStorage.getInstance().getReference("ProfilePictures").child(currentUserId + ".jpg");
 
+        androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.toolbar_profile);
+        if (toolbar != null) {
+            toolbar.setNavigationOnClickListener(v -> finish());
+        }
+
         imgProfilePhoto = findViewById(R.id.img_profile_photo);
         btnChangePhoto = findViewById(R.id.btn_change_photo);
         btnSaveProfile = findViewById(R.id.btn_save_profile);
+        Button btnPrivacyCenter = findViewById(R.id.btn_privacy_center);
         etName = findViewById(R.id.et_name);
         etMobileNumber = findViewById(R.id.et_mobile_number);
 
@@ -76,6 +86,9 @@ public class ProfileActivity extends AppCompatActivity {
 
         btnChangePhoto.setOnClickListener(v -> openGallery());
         btnSaveProfile.setOnClickListener(v -> validateAndVerify());
+        if (btnPrivacyCenter != null) {
+            btnPrivacyCenter.setOnClickListener(v -> startActivity(new Intent(ProfileActivity.this, PrivacyCenterActivity.class)));
+        }
     }
 
     private void fetchUserProfile() {

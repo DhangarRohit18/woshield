@@ -27,7 +27,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="WOMEN HELPLINES"
+            android:text="EMERGENCY HELPLINES"
             android:textColor="@color/ws_text_on_dark"
             android:textSize="24sp"
             android:textStyle="bold"
@@ -38,49 +38,17 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:layout_marginBottom="24dp"
-            android:text="Tap any emergency helpline to dial immediately"
+            android:text="24/7 national, medical, civic, and support helplines — tap to dial"
             android:textAlignment="center"
             android:textColor="@color/ws_text_on_dark_muted"
             android:textSize="14sp" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_women_distress"
+            android:id="@+id/btn_national_emergency"
             android:layout_width="match_parent"
             android:layout_height="64dp"
-            android:onClick="callWomenDistress"
-            android:text="Women in Distress  •  1091"
-            android:textAllCaps="false"
-            android:textColor="@color/ws_text_primary"
-            android:textSize="17sp"
-            android:textStyle="bold"
-            app:backgroundTint="@color/ws_surface_card"
-            app:cornerRadius="18dp"
-            app:icon="@drawable/baseline_call_24"
-            app:iconTint="@color/ws_primary" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_domestic_abuse"
-            android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:layout_marginTop="14dp"
-            android:onClick="callDomesticAbuse"
-            android:text="Domestic Abuse Helpline  •  181"
-            android:textAllCaps="false"
-            android:textColor="@color/ws_text_primary"
-            android:textSize="17sp"
-            android:textStyle="bold"
-            app:backgroundTint="@color/ws_surface_card"
-            app:cornerRadius="18dp"
-            app:icon="@drawable/baseline_call_24"
-            app:iconTint="@color/ws_primary" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_police"
-            android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:layout_marginTop="14dp"
-            android:onClick="callPolice"
-            android:text="Police Emergency  •  100"
+            android:onClick="callNationalEmergency"
+            android:text="National Emergency (All Services)  •  112"
             android:textAllCaps="false"
             android:textColor="@color/white"
             android:textSize="17sp"
@@ -91,12 +59,12 @@
             app:iconTint="@color/white" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_student_helpline"
+            android:id="@+id/btn_police"
             android:layout_width="match_parent"
             android:layout_height="64dp"
             android:layout_marginTop="14dp"
-            android:onClick="callStudentHelpline"
-            android:text="Student &amp; Child Helpline  •  1098"
+            android:onClick="callPolice"
+            android:text="Police Emergency  •  100"
             android:textAllCaps="false"
             android:textColor="@color/ws_text_primary"
             android:textSize="17sp"
@@ -104,7 +72,7 @@
             app:backgroundTint="@color/ws_surface_card"
             app:cornerRadius="18dp"
             app:icon="@drawable/baseline_call_24"
-            app:iconTint="@color/ws_primary" />
+            app:iconTint="@color/ws_sos_red" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_ambulance"
@@ -121,6 +89,102 @@
             app:cornerRadius="18dp"
             app:icon="@drawable/baseline_call_24"
             app:iconTint="@color/ws_safe_teal" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_fire_rescue"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="14dp"
+            android:onClick="callFireRescue"
+            android:text="Fire &amp; Rescue Service  •  101"
+            android:textAllCaps="false"
+            android:textColor="@color/ws_text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/ws_surface_card"
+            app:cornerRadius="18dp"
+            app:icon="@drawable/baseline_call_24"
+            app:iconTint="@color/ws_primary" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_senior_helpline"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="14dp"
+            android:onClick="callSeniorHelpline"
+            android:text="Senior Citizen Helpline  •  14567"
+            android:textAllCaps="false"
+            android:textColor="@color/ws_text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/ws_surface_card"
+            app:cornerRadius="18dp"
+            app:icon="@drawable/baseline_call_24"
+            app:iconTint="@color/ws_primary" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_cyber_helpline"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="14dp"
+            android:onClick="callCyberHelpline"
+            android:text="Cyber Crime Helpline  •  1930"
+            android:textAllCaps="false"
+            android:textColor="@color/ws_text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/ws_surface_card"
+            app:cornerRadius="18dp"
+            app:icon="@drawable/baseline_call_24"
+            app:iconTint="@color/ws_primary" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_student_helpline"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="14dp"
+            android:onClick="callStudentHelpline"
+            android:text="Child &amp; Student Helpline  •  1098"
+            android:textAllCaps="false"
+            android:textColor="@color/ws_text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/ws_surface_card"
+            app:cornerRadius="18dp"
+            app:icon="@drawable/baseline_call_24"
+            app:iconTint="@color/ws_primary" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_domestic_abuse"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="14dp"
+            android:onClick="callDomesticAbuse"
+            android:text="Domestic &amp; Family Support  •  181"
+            android:textAllCaps="false"
+            android:textColor="@color/ws_text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/ws_surface_card"
+            app:cornerRadius="18dp"
+            app:icon="@drawable/baseline_call_24"
+            app:iconTint="@color/ws_primary" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_women_distress"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="14dp"
+            android:onClick="callWomenDistress"
+            android:text="Women in Distress Helpline  •  1091"
+            android:textAllCaps="false"
+            android:textColor="@color/ws_text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/ws_surface_card"
+            app:cornerRadius="18dp"
+            app:icon="@drawable/baseline_call_24"
+            app:iconTint="@color/ws_primary" />
 
     </LinearLayout>
 </ScrollView>

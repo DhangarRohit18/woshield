@@ -8,9 +8,16 @@
     <uses-feature
         android:name="android.hardware.telephony"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.bluetooth_le"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.wifi"
+        android:required="false" />
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
@@ -21,12 +28,29 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Offline P2P Mesh: Wi-Fi Multicast & Subnet Broadcast -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+    <!-- Offline P2P Mesh: Bluetooth & BLE -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <queries>
         <package android:name="com.whatsapp" />
         <package android:name="com.google.android.apps.maps" />
-        <package android:name="com.facebook.katana" />
+        <package android:name="com.google.android.gms" />
     </queries>
 
     <application
@@ -38,25 +62,13 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.EmpowHer"
+        android:theme="@style/Theme.SafeVaani"
         tools:targetApi="31">
 
         <meta-data
-            android:name="com.facebook.sdk.ApplicationId"
-            android:value="@string/facebook_app_id" />
-        <meta-data
-            android:name="com.facebook.sdk.ClientToken"
-            android:value="@string/facebook_client_token" />
+            android:name="com.google.android.gms.version"
+            android:value="@integer/google_play_services_version" />
 
-        <activity
-            android:name=".DangerZoneApprovalActivity"
-            android:exported="false" />
-        <activity
-            android:name=".AdminDashboard"
-            android:exported="false" />
-        <activity
-            android:name=".FakeCallActivity"
-            android:exported="false" />
         <activity
             android:name=".SplashActivity"
             android:exported="true">
@@ -65,36 +77,43 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".LoginActivity" android:exported="false" />
+        <activity android:name=".SignupActivity" android:exported="false" />
+        <activity android:name=".HomePage" android:exported="false" />
+        <activity android:name=".AdminDashboard" android:exported="false" />
+        <activity android:name=".DangerZoneApprovalActivity" android:exported="false" />
+        <activity android:name=".NightPlanActivity" android:exported="false" android:label="@string/title_activity_night_plan" />
         <activity
-            android:name=".Helpline"
-            android:exported="false" />
+            android:name=".NearbySosAlertActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.SafeVaani" />
         <activity
-            android:name=".VoiceHelp"
-            android:exported="false" />
-        <activity
-            android:name=".Nearby_Safe"
-            android:exported="false" />
-        <activity
-            android:name=".WebViewActivity"
-            android:exported="false" />
-        <activity
-            android:name=".EmergencyContactActivity"
-            android:exported="false" />
-        <activity
-            android:name=".ProfileActivity"
-            android:exported="false" />
-        <activity
-            android:name=".SecuritySuggestionsActivity"
-            android:exported="false" />
-        <activity
-            android:name=".ChatBotActivity"
-            android:exported="false" />
-        <activity
-            android:name=".ContactsActivity"
-            android:exported="false" />
-        <activity
-            android:name=".LoginActivity"
-            android:exported="false" />
+            android:name=".IncomingCallActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+        <activity android:name=".FakeCallActivity" android:exported="false" />
+        <activity android:name=".Helpline" android:exported="false" />
+        <activity android:name=".VoiceHelp" android:exported="false" />
+        <activity android:name=".Nearby_Safe" android:exported="false" />
+        <activity android:name=".WalkWithMeActivity" android:exported="false" />
+        <activity android:name=".RoutineActivity" android:exported="false" />
+        <activity android:name=".RoutineFormActivity" android:exported="false" />
+        <activity android:name=".SafeStopsActivity" android:exported="false" />
+        <activity android:name=".SmartCheckInActivity" android:exported="false" />
+        <activity android:name=".FamilyDashboardActivity" android:exported="false" />
+        <activity android:name=".PrivacyCenterActivity" android:exported="false" />
+        <activity android:name=".EmergencyContactActivity" android:exported="false" />
+        <activity android:name=".ProfileActivity" android:exported="false" />
+        <activity android:name=".SecuritySuggestionsActivity" android:exported="false" />
+        <activity android:name=".ChatBotActivity" android:exported="false" />
+        <activity android:name=".BookActivity" android:exported="false" />
+        <activity android:name=".SOSLogActivity" android:exported="false" />
 
         <meta-data
             android:name="com.google.android.geo.API_KEY"
@@ -104,23 +123,12 @@
             android:name=".MapsActivity"
             android:exported="false"
             android:label="@string/title_activity_maps" />
-        <activity
-            android:name=".SignupActivity"
-            android:exported="false" />
-        <activity
-            android:name=".BookActivity"
-            android:exported="false" />
-        <activity
-            android:name=".HomePage"
-            android:exported="false" />
-        <activity
-            android:name=".SOSLogActivity"
-            android:exported="false" />
+
         <activity
             android:name=".BuzzerActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.EmpowHer">
+            android:theme="@style/Theme.SafeVaani">
             <intent-filter>
                 <action android:name="com.example.woshield.ALERT_TRIGGERED" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -133,11 +141,6 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
         <service
-            android:name=".BackgroundVoiceService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="microphone" />
-        <service
             android:name=".VideoRecordingService"
             android:enabled="true"
             android:exported="false" />
@@ -145,28 +148,20 @@
             android:name=".PowerButtonService"
             android:enabled="true"
             android:exported="false" />
+        <service
+            android:name=".BuzzerTimerService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Emergency safety timer and alarm buzzer" />
+        </service>
 
-        <receiver
-            android:name=".GeofenceBroadcastReceiver"
-            android:exported="true" />
-        <receiver
-            android:name=".SmsStatusReceiver"
-            android:exported="false" />
-
-        <activity android:name="com.facebook.FacebookActivity"
-            android:configChanges=
-                "keyboard|keyboardHidden|screenLayout|screenSize|orientation"
-            android:label="@string/app_name" />
-        <activity
-            android:name="com.facebook.CustomTabActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="@string/facebook_app_id" />
-            </intent-filter>
-        </activity>
+        <receiver android:name=".SmsStatusReceiver" android:exported="false" />
+        <receiver android:name=".RoutineReminderReceiver" android:exported="false" />
+        <receiver android:name=".CheckInDeadlineReceiver" android:exported="false" />
+        <receiver android:name=".BuzzerAlarmReceiver" android:enabled="true" android:exported="false" />
 
     </application>
 

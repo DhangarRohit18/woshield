@@ -12,8 +12,10 @@
         app:elevation="0dp">
 
         <androidx.appcompat.widget.Toolbar
+            android:id="@+id/toolbar_profile"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
+            app:navigationIcon="@drawable/ic_arrow_back"
             app:title="My Safety Profile"
             app:titleTextColor="@color/ws_text_on_dark" />
     </com.google.android.material.appbar.AppBarLayout>
@@ -134,6 +136,22 @@
                         android:textStyle="bold"
                         app:backgroundTint="@color/ws_primary"
                         app:cornerRadius="28dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_privacy_center"
+                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="52dp"
+                        android:layout_marginTop="12dp"
+                        android:text="Privacy &amp; Security Center"
+                        android:textAllCaps="false"
+                        android:textColor="@color/ws_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="26dp"
+                        app:icon="@drawable/ic_shield_lock"
+                        app:iconTint="@color/ws_primary"
+                        app:strokeColor="@color/ws_primary" />
 
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>

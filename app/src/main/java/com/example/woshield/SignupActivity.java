@@ -138,6 +138,7 @@ public class SignupActivity extends AppCompatActivity {
                         mDatabase.child("Users").child(userId).setValue(user)
                                 .addOnCompleteListener(dbTask -> {
                                     if (dbTask.isSuccessful()) {
+                                        SessionManager.saveSession(SignupActivity.this, email, StaticLoginHelper.ROLE_USER, SessionManager.AUTH_FIREBASE);
                                         Toast.makeText(SignupActivity.this, "Registration Successful!", Toast.LENGTH_SHORT).show();
                                         startActivity(new Intent(SignupActivity.this, HomePage.class));
                                         finish();

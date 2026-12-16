@@ -17,23 +17,27 @@
         <RelativeLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingHorizontal="20dp"
-            android:paddingTop="20dp"
-            android:paddingBottom="12dp">
+            android:paddingHorizontal="18dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="10dp">
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_alignParentStart="true"
-                android:layout_toStartOf="@id/switch_background_service"
+                android:layout_centerVertical="true"
+                android:layout_toStartOf="@id/header_right_controls"
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tv_user_greeting"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Women Safety Hub"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="SafeVaani • Personal Safety"
                     android:textColor="@color/ws_text_on_dark_muted"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -41,31 +45,92 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-black"
                     android:letterSpacing="0.06"
-                    android:text="EMPOWHER"
+                    android:text="SAFEVAANI"
                     android:textColor="@color/ws_text_on_dark"
-                    android:textSize="28sp" />
+                    android:textSize="24sp" />
+
+                <TextView
+                    android:id="@+id/tv_user_email"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Personal Safety Shield Active"
+                    android:textColor="@color/ws_text_on_dark_muted"
+                    android:textSize="11sp" />
             </LinearLayout>
 
-            <com.google.android.material.switchmaterial.SwitchMaterial
-                android:id="@+id/switch_background_service"
+            <LinearLayout
+                android:id="@+id/header_right_controls"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_alignParentEnd="true"
                 android:layout_centerVertical="true"
-                android:checked="true"
-                android:text="Voice Shield"
-                android:textColor="@color/ws_text_on_dark"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                app:thumbTint="@color/ws_primary_light"
-                app:trackTint="@color/ws_primary" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_role_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    app:cardBackgroundColor="@color/confidence_known_bg"
+                    app:cardCornerRadius="10dp"
+                    app:cardElevation="0dp">
+
+                    <TextView
+                        android:id="@+id/tv_role_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-bold"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="3dp"
+                        android:text="PROTECTED"
+                        android:textColor="@color/confidence_known"
+                        android:textSize="10sp" />
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switch_background_service"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:checked="true"
+                    android:text="Voice"
+                    android:textColor="@color/ws_text_on_dark"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:thumbTint="@color/ws_primary_light"
+                    app:trackTint="@color/ws_primary" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btn_header_profile"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:clickable="true"
+                    android:contentDescription="Profile"
+                    android:focusable="true"
+                    app:cardBackgroundColor="@color/ws_surface_card"
+                    app:cardCornerRadius="19dp"
+                    app:cardElevation="2dp">
+
+                    <ImageView
+                        android:id="@+id/img_header_avatar"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:padding="6dp"
+                        android:src="@drawable/profile_icon" />
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
 
         </RelativeLayout>
     </com.google.android.material.appbar.AppBarLayout>
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/home_scroll_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_marginBottom="64dp"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
         <LinearLayout
@@ -75,536 +140,918 @@
             android:paddingHorizontal="16dp"
             android:paddingBottom="24dp">
 
-            <!-- SOS Main Button -->
+            <!-- 1. HERO EMERGENCY SOS BANNER -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/btn_Emergency_send"
                 android:layout_width="match_parent"
-                android:layout_height="148dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:layout_marginBottom="16dp"
+                android:layout_marginBottom="12dp"
+                android:clickable="true"
+                android:focusable="true"
                 app:cardBackgroundColor="@android:color/transparent"
                 app:cardCornerRadius="24dp"
                 app:cardElevation="10dp"
                 app:strokeColor="#66FFFFFF"
                 app:strokeWidth="1dp">
 
-                <RelativeLayout
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
                     android:background="@drawable/bg_sos_banner"
-                    android:padding="20dp">
+                    android:orientation="vertical"
+                    android:padding="18dp">
 
-                    <FrameLayout
-                        android:id="@+id/sos_icon_badge"
-                        android:layout_width="82dp"
-                        android:layout_height="82dp"
-                        android:layout_centerVertical="true"
-                        android:background="@drawable/circle_red">
+                    <RelativeLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
 
-                        <ImageView
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:layout_gravity="center"
-                            android:src="@drawable/emergency"
-                            app:tint="@color/white" />
-                    </FrameLayout>
+                        <FrameLayout
+                            android:id="@+id/sos_icon_badge"
+                            android:layout_width="72dp"
+                            android:layout_height="72dp"
+                            android:layout_centerVertical="true"
+                            android:background="@drawable/circle_red">
 
-                    <LinearLayout
+                            <ImageView
+                                android:id="@+id/img_sos_icon"
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/emergency"
+                                app:tint="@color/white" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_alignParentEnd="true"
+                            android:layout_centerVertical="true"
+                            android:layout_marginStart="12dp"
+                            android:layout_toEndOf="@id/sos_icon_badge"
+                            android:gravity="end"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:letterSpacing="0.1"
+                                android:text="INSTANT PROTECTION"
+                                android:textColor="@color/ws_primary_light"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="EMERGENCY SOS"
+                                android:textColor="@color/white"
+                                android:textSize="21sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tv_sos_status"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/sos_tap_hold_hint"
+                                android:textAlignment="viewEnd"
+                                android:textColor="#FDE8EE"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+                    </RelativeLayout>
+
+                    <ProgressBar
+                        android:id="@+id/progress_sos"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="4dp"
+                        android:layout_marginTop="10dp"
+                        android:indeterminate="true"
+                        android:indeterminateTint="@color/white"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 2. OFFLINE P2P SOS MESH (WI-FI & BLUETOOTH) -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_offline_mesh"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                app:cardBackgroundColor="@color/ws_surface_card"
+                app:cardCornerRadius="18dp"
+                app:cardElevation="4dp"
+                app:strokeColor="@color/ws_card_stroke"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="10dp">
+
+                    <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"
+                        android:text="📡"
+                        android:textSize="22sp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
                         android:layout_marginStart="12dp"
-                        android:layout_toEndOf="@id/sos_icon_badge"
-                        android:gravity="end"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="INSTANT PROTECTION"
-                            android:textColor="@color/ws_primary_light"
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            android:letterSpacing="0.1" />
+                            android:fontFamily="sans-serif-black"
+                            android:text="Offline SOS Mesh (Wi-Fi &amp; BLE)"
+                            android:textColor="@color/ws_text_primary"
+                            android:textSize="13sp" />
 
                         <TextView
+                            android:id="@+id/tv_offline_mesh_status"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="EMERGENCY SOS"
-                            android:textColor="@color/white"
-                            android:textSize="22sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tv_sos_status"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="Tap for Quick SOS | Hold 2s for Audio"
-                            android:textAlignment="viewEnd"
-                            android:textColor="#FDE8EE"
-                            android:textSize="13sp" />
+                            android:text="Alert nearby phones without internet or pairing"
+                            android:textColor="@color/ws_text_secondary"
+                            android:textSize="11sp" />
                     </LinearLayout>
-                </RelativeLayout>
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switch_offline_mesh"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- 3. NIGHTSHIFT NAVIGATOR & DECISION ENGINE STATUS CARD -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_safety_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                app:cardBackgroundColor="@color/ws_surface_card"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="5dp"
+                app:strokeColor="@color/ws_card_stroke"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:id="@+id/layout_status_badge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/rounded_corner"
+                            android:backgroundTint="@color/status_safe_bg"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="4dp">
+
+                            <ImageView
+                                android:id="@+id/img_status_icon"
+                                android:layout_width="15dp"
+                                android:layout_height="15dp"
+                                android:src="@drawable/ic_check_circle" />
+
+                            <TextView
+                                android:id="@+id/tv_status_title"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:fontFamily="sans-serif-bold"
+                                android:text="@string/engine_active"
+                                android:textColor="@color/status_safe"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <TextView
+                            android:id="@+id/tv_engine_status"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-bold"
+                            android:text="● ONLINE"
+                            android:textColor="@color/safe_green"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_status_description"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/engine_active_desc"
+                        android:textColor="@color/ws_text_secondary"
+                        android:textSize="11.5sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tv_current_time"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-black"
+                                android:text="02:15 AM"
+                                android:textColor="@color/ws_text_primary"
+                                android:textSize="22sp" />
+
+                            <TextView
+                                android:id="@+id/tv_shift_context"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Night Shift Decision Engine"
+                                android:textColor="@color/ws_text_secondary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/badge_rounded"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="6dp">
+
+                            <TextView
+                                android:id="@+id/tv_confidence_level"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-black"
+                                android:text="88%"
+                                android:textColor="@color/ws_primary"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="CONFIDENCE"
+                                android:textColor="@color/ws_text_secondary"
+                                android:textSize="9sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/btn_night_plan"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        app:cardBackgroundColor="@color/ws_bg_start"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="2dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="12dp">
+
+                            <ImageView
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:padding="6dp"
+                                android:src="@drawable/ic_navigation"
+                                app:tint="@color/ws_primary_light" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-black"
+                                    android:text="Safe Route Planner &amp; Radar Map"
+                                    android:textColor="@color/white"
+                                    android:textSize="14sp" />
+
+                                <TextView
+                                    android:id="@+id/tv_last_plan_summary"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="Tap to plan safe corridor, Leaflet radar &amp; watchdog"
+                                    android:textColor="@color/ws_text_on_dark_muted"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_chevron_right"
+                                app:tint="@color/ws_primary_light" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="10dp"
+                        android:background="@color/ws_divider" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tv_contacts_count"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Loading guardians..."
+                            android:textColor="@color/ws_text_secondary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tv_manage_circle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-bold"
+                            android:text="Family Circle →"
+                            android:textColor="@color/ws_primary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 4. SMART CHECK-IN & DAILY ROUTINES / SAFE STOPS -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/btn_smart_checkin"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                app:cardBackgroundColor="@color/ws_surface_card"
+                app:cardCornerRadius="18dp"
+                app:cardElevation="4dp"
+                app:strokeColor="@color/ws_card_stroke"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:src="@drawable/ic_smart_checkin"
+                            app:tint="@color/ws_primary" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Smart Safety Check-In"
+                                android:textColor="@color/ws_text_primary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tv_home_checkin_subtitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Scheduled arrival confirmation &amp; auto-escalation"
+                                android:textColor="@color/ws_text_secondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/badge_home_checkin_status"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/badge_safe"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="3dp"
+                            android:text="Ready"
+                            android:textColor="@color/status_safe"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layout_home_pending_checkin"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/badge_routine"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="8dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/tv_home_pending_checkin_text"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Active check-in pending! Tap to respond."
+                            android:textColor="@color/warning_orange"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/btn_daily_routine"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:clickable="true"
+                android:focusable="true"
+                app:cardBackgroundColor="@color/ws_surface_card"
+                app:cardCornerRadius="18dp"
+                app:cardElevation="4dp"
+                app:strokeColor="@color/ws_card_stroke"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:src="@drawable/ic_routine"
+                            app:tint="@color/ws_safe_teal" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Daily Routines &amp; Trusted Safe Stops"
+                                android:textColor="@color/ws_text_primary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Commute schedules, alarms &amp; personal safe havens"
+                                android:textColor="@color/ws_text_secondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btn_home_open_routines"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-bold"
+                            android:paddingVertical="4dp"
+                            android:text="View Routines →"
+                            android:textColor="@color/ws_primary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btn_home_open_safe_stops"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-bold"
+                            android:paddingVertical="4dp"
+                            android:text="Safe Stops →"
+                            android:textColor="@color/ws_safe_teal"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 5. NIGHT-TIME SAFETY PILLARS (9-CORE DECISION ENGINE GRID) -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginBottom="8dp"
+                android:text="Night-Time Decision Engine (9 Pillars)"
+                android:textColor="@color/ws_text_on_dark"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <GridLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:alignmentMode="alignMargins"
+                android:columnCount="2">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_feat_transport"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    app:cardBackgroundColor="@color/ws_surface_card"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="3dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+                        <TextView android:id="@+id/tv_feat_transport_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🚌 LIVE MESH" android:textColor="@color/safe_green" android:textSize="10sp" android:textStyle="bold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Night Transit" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tv_feat_transport_desc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Buses, night metro &amp; auto stands" android:textColor="@color/ws_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_feat_services"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    app:cardBackgroundColor="@color/ws_surface_card"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="3dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+                        <TextView android:id="@+id/tv_feat_services_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="💊 24/7 OPEN" android:textColor="@color/safe_green" android:textSize="10sp" android:textStyle="bold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="24/7 Services" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tv_feat_services_desc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Pharmacies, hospital ERs &amp; shelters" android:textColor="@color/ws_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_feat_saferoute"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    app:cardBackgroundColor="@color/ws_surface_card"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="3dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+                        <TextView android:id="@+id/tv_feat_saferoute_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🛡️ 94% LIT" android:textColor="@color/primary_orange" android:textSize="10sp" android:textStyle="bold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Safe Corridors" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tv_feat_saferoute_desc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Avoids unlit pockets &amp; hazard zones" android:textColor="@color/ws_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_feat_weather"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    app:cardBackgroundColor="@color/ws_surface_card"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="3dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+                        <TextView android:id="@+id/tv_feat_weather_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🌧️ LIVE API" android:textColor="@color/safe_green" android:textSize="10sp" android:textStyle="bold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Weather &amp; Roads" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tv_feat_weather_desc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Open-Meteo live rain &amp; wind telemetry" android:textColor="@color/ws_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_feat_shifttime"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    app:cardBackgroundColor="@color/ws_surface_card"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="3dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+                        <TextView android:id="@+id/tv_feat_shifttime_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⏰ FEASIBLE" android:textColor="@color/safe_green" android:textSize="10sp" android:textStyle="bold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Travel &amp; Deadlines" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tv_feat_shifttime_desc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Live OSRM corridor ETA &amp; arrival buffer" android:textColor="@color/ws_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_feat_emergency"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    app:cardBackgroundColor="@color/ws_surface_card"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="3dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+                        <TextView android:id="@+id/tv_feat_emergency_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🚨 HELPLINES" android:textColor="@color/ws_sos_red" android:textSize="10sp" android:textStyle="bold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Emergency Hub" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tv_feat_emergency_desc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Emergency 112, Police 100 &amp; Ambulance 108" android:textColor="@color/ws_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_feat_realtime"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    app:cardBackgroundColor="@color/ws_surface_card"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="3dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+                        <TextView android:id="@+id/tv_feat_realtime_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🔄 3-MIN CYCLE" android:textColor="@color/safe_green" android:textSize="10sp" android:textStyle="bold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Dynamic Updates" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tv_feat_realtime_desc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Tap to refresh OSRM &amp; weather feeds" android:textColor="@color/ws_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_feat_offline"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnWeight="1"
+                    android:layout_margin="4dp"
+                    app:cardBackgroundColor="@color/ws_surface_card"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="3dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+                        <TextView android:id="@+id/tv_feat_offline_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="📡 RESILIENT" android:textColor="@color/confidence_probable" android:textSize="10sp" android:textStyle="bold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Offline Resilience" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tv_feat_offline_desc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="30-day cached routing &amp; zero-crash SMS" android:textColor="@color/ws_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_feat_reliability"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_columnSpan="2"
+                    android:layout_columnWeight="2"
+                    android:layout_margin="4dp"
+                    app:cardBackgroundColor="@color/ws_surface_card"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="3dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🏷️ 4-Tier Uncertainty Matrix" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tv_feat_reliability_desc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="KNOWN • PROBABLE • OUTDATED • UNKNOWN (Tap for details)" android:textColor="@color/ws_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </GridLayout>
+
+            <!-- 6. SAFETY TOOLS & GUARDIAN HUB GRID -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
                 android:layout_marginBottom="8dp"
                 android:text="Safety Tools &amp; Support"
                 android:textColor="@color/ws_text_on_dark"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
-            <!-- Grid Layout for Features -->
             <GridLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:alignmentMode="alignMargins"
                 android:columnCount="2">
 
-                <!-- Buzzer / Alarm -->
+                <!-- Safety & Route Map -->
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/btn_buzzer"
-                    android:layout_width="0dp"
-                    android:layout_height="136dp"
-                    android:layout_columnWeight="1"
-                    android:layout_margin="6dp"
-                    app:cardBackgroundColor="@color/ws_surface_card"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="4dp"
-                    app:strokeColor="@color/ws_card_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <FrameLayout
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:background="@drawable/bg_icon_badge">
-
-                            <ImageView
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/fake_siren" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="SOS Timer"
-                            android:textColor="@color/ws_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                    android:id="@+id/btn_safety_map"
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/safe_zone" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Safety &amp; Route Map" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Add Contacts -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/btn_add_contacts"
-                    android:layout_width="0dp"
-                    android:layout_height="136dp"
-                    android:layout_columnWeight="1"
-                    android:layout_margin="6dp"
-                    app:cardBackgroundColor="@color/ws_surface_card"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="4dp"
-                    app:strokeColor="@color/ws_card_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <FrameLayout
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:background="@drawable/bg_icon_badge">
-
-                            <ImageView
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/add_contacts" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="Trusted Contacts"
-                            android:textColor="@color/ws_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- Helpline -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/helpline"
-                    android:layout_width="0dp"
-                    android:layout_height="136dp"
-                    android:layout_columnWeight="1"
-                    android:layout_margin="6dp"
-                    app:cardBackgroundColor="@color/ws_surface_card"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="4dp"
-                    app:strokeColor="@color/ws_card_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <FrameLayout
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:background="@drawable/bg_icon_badge">
-
-                            <ImageView
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/helpline" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="Women Helplines"
-                            android:textColor="@color/ws_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- Nearby Safe Places -->
+                <!-- Nearby Safe Places + Offline Semantic Search -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/btn_nearby_safe"
-                    android:layout_width="0dp"
-                    android:layout_height="136dp"
-                    android:layout_columnWeight="1"
-                    android:layout_margin="6dp"
-                    app:cardBackgroundColor="@color/ws_surface_card"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="4dp"
-                    app:strokeColor="@color/ws_card_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <FrameLayout
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:background="@drawable/bg_icon_badge">
-
-                            <ImageView
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/nearby_safe" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="Safe Places"
-                            android:textColor="@color/ws_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/nearby_safe" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="24/7 Safe Places" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Fake Call / Siren -->
+                <!-- Family Guardian Dashboard -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btn_family_dashboard"
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/ic_family_group" app:tint="@color/ws_primary" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Family Guardians" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Privacy & Security Center -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btn_privacy_center"
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/ic_shield_lock" app:tint="@color/ws_safe_teal" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Privacy Center" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- SOS Timer Buzzer -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btn_buzzer"
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/fake_siren" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="SOS Timer" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Trusted Contacts -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btn_add_contacts"
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/add_contacts" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Trusted Contacts" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Fake Call & Siren -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/btn_fake_call"
-                    android:layout_width="0dp"
-                    android:layout_height="136dp"
-                    android:layout_columnWeight="1"
-                    android:layout_margin="6dp"
-                    app:cardBackgroundColor="@color/ws_surface_card"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="4dp"
-                    app:strokeColor="@color/ws_card_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <FrameLayout
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:background="@drawable/bg_icon_badge">
-
-                            <ImageView
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/baseline_call_24"
-                                app:tint="@color/ws_primary" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="Siren &amp; Fake Call"
-                            android:textColor="@color/ws_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/baseline_call_24" app:tint="@color/ws_primary" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Fake Call &amp; Siren" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Maps / Danger Zone -->
+                <!-- Walk With Me -->
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/btn_maps"
-                    android:layout_width="0dp"
-                    android:layout_height="136dp"
-                    android:layout_columnWeight="1"
-                    android:layout_margin="6dp"
-                    app:cardBackgroundColor="@color/ws_surface_card"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="4dp"
-                    app:strokeColor="@color/ws_card_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <FrameLayout
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:background="@drawable/bg_icon_badge">
-
-                            <ImageView
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/map_icon" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="Report Danger Zone"
-                            android:textColor="@color/ws_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                    android:id="@+id/btn_walk_with_me"
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/ic_location_pin" app:tint="@color/ws_primary" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Walk With Me" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Chatbot -->
+                <!-- AI Companion -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/btn_chatbot"
-                    android:layout_width="0dp"
-                    android:layout_height="136dp"
-                    android:layout_columnWeight="1"
-                    android:layout_margin="6dp"
-                    app:cardBackgroundColor="@color/ws_surface_card"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="4dp"
-                    app:strokeColor="@color/ws_card_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <FrameLayout
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:background="@drawable/bg_icon_badge">
-
-                            <ImageView
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/chat_icon" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="EmpowBot AI"
-                            android:textColor="@color/ws_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/chat_icon" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="AI Companion" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Voice Help -->
+                <!-- Emergency Helplines -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/helpline"
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/helpline" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Emergency Helplines" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Report Danger Zone -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btn_report_danger"
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/map_icon" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Report Danger Zone" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- SOS Alert History -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btn_sos_logs"
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/ic_history" app:tint="@color/ws_primary" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="SOS Alert Logs" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Voice Evidence -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/btn_voice_help"
-                    android:layout_width="0dp"
-                    android:layout_height="136dp"
-                    android:layout_columnWeight="1"
-                    android:layout_margin="6dp"
-                    app:cardBackgroundColor="@color/ws_surface_card"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="4dp"
-                    app:strokeColor="@color/ws_card_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <FrameLayout
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:background="@drawable/bg_icon_badge">
-
-                            <ImageView
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/voice" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="Voice Evidence"
-                            android:textColor="@color/ws_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/voice" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Voice Evidence" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Security Suggestions -->
+                <!-- Safety Guides -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/btn_security_suggestions"
-                    android:layout_width="0dp"
-                    android:layout_height="136dp"
-                    android:layout_columnWeight="1"
-                    android:layout_margin="6dp"
-                    app:cardBackgroundColor="@color/ws_surface_card"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="4dp"
-                    app:strokeColor="@color/ws_card_stroke"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <FrameLayout
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:background="@drawable/bg_icon_badge">
-
-                            <ImageView
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/security_icon" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="Safety Guides"
-                            android:textColor="@color/ws_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/security_icon" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Safety Guides" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <!-- Profile -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/btn_profile"
-                    android:layout_width="0dp"
-                    android:layout_height="136dp"
-                    android:layout_columnWeight="1"
-                    android:layout_margin="6dp"
-                    app:cardBackgroundColor="@color/ws_surface_card"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="4dp"
-                    app:strokeColor="@color/ws_card_stroke"
-                    app:strokeWidth="1dp">
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/profile_icon" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="My Profile" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <FrameLayout
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:background="@drawable/bg_icon_badge">
-
-                            <ImageView
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
-                                android:layout_gravity="center"
-                                android:src="@drawable/profile_icon" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="My Profile"
-                            android:textColor="@color/ws_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                <!-- Admin Dashboard (visible when admin) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btn_admin_dashboard"
+                    android:layout_width="0dp" android:layout_height="120dp" android:layout_columnWeight="1" android:layout_margin="5dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/ws_surface_card" app:cardCornerRadius="18dp" app:cardElevation="4dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="10dp">
+                        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/ic_shield_logo" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Admin Panel" android:textColor="@color/ws_text_primary" android:textSize="13sp" android:textStyle="bold" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -612,12 +1059,12 @@
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/btn_logout"
                     android:layout_width="0dp"
-                    android:layout_height="68dp"
+                    android:layout_height="62dp"
                     android:layout_columnSpan="2"
                     android:layout_columnWeight="1"
-                    android:layout_margin="6dp"
+                    android:layout_margin="5dp"
                     app:cardBackgroundColor="#2EFFFFFF"
-                    app:cardCornerRadius="20dp"
+                    app:cardCornerRadius="18dp"
                     app:cardElevation="0dp"
                     app:strokeColor="#66FFFFFF"
                     app:strokeWidth="1dp">
@@ -627,11 +1074,11 @@
                         android:layout_height="match_parent"
                         android:gravity="center"
                         android:orientation="horizontal"
-                        android:padding="14dp">
+                        android:padding="12dp">
 
                         <ImageView
-                            android:layout_width="28dp"
-                            android:layout_height="28dp"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
                             android:src="@drawable/logout_icon"
                             app:tint="@color/white" />
 
@@ -639,7 +1086,6 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
-                            android:fontFamily="sans-serif-medium"
                             android:text="Sign Out"
                             android:textColor="@color/white"
                             android:textSize="15sp"
@@ -650,5 +1096,17 @@
             </GridLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/bottom_navigation"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_gravity="bottom"
+        android:background="@color/ws_bg_dark"
+        app:elevation="8dp"
+        app:itemIconTint="@color/white"
+        app:itemTextColor="@color/white"
+        app:labelVisibilityMode="labeled"
+        app:menu="@menu/bottom_nav_menu" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

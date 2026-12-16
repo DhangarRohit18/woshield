@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
         android:background="@color/ws_toolbar_scrim"
-        app:title="Women Safety Guidelines"
+        app:title="Personal Safety Guidelines"
         app:titleTextColor="@color/ws_text_on_dark" />
 
     <androidx.recyclerview.widget.RecyclerView

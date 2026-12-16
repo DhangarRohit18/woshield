@@ -3,13 +3,18 @@ package com.example.woshield;
 import android.Manifest;
 import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.CountDownTimer;
-import android.os.Handler;
-import android.os.Looper;
+import android.preference.PreferenceManager;
 import android.text.InputType;
+import android.util.Log;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -19,37 +24,64 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
-import com.google.android.gms.location.FusedLocationProviderClient;
-import com.google.android.gms.location.LocationServices;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 public class BuzzerActivity extends AppCompatActivity {
-    private static final int PERMISSION_REQUEST_CODE = 103;
+    private static final String TAG = "BuzzerActivity";
+    private static final int PERMISSION_REQUEST_CODE = 101;
 
-    private FusedLocationProviderClient fusedLocationClient;
     private List<String> emergencyNumbers;
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private Runnable alertRunnable;
-    private boolean isAlertScheduled = false;
-
     private ExtendedFloatingActionButton sosButton;
     private View pulseView;
     private TextView tvStatus, tvCountdown, tvEmergencyNumber;
     private ObjectAnimator pulseAnimator;
-    private CountDownTimer countDownTimer;
+    private CountDownTimer localCountDownTimer;
+
+    private boolean isReceiverRegistered = false;
+
+    private final BroadcastReceiver serviceReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getAction() == null) return;
+
+            String action = intent.getAction();
+            Log.d(TAG, "Received broadcast action: " + action);
+
+            switch (action) {
+                case BuzzerTimerService.ACTION_TICK:
+                    long remaining = intent.getLongExtra(BuzzerTimerService.EXTRA_REMAINING_MILLIS, 0);
+                    updateCountdownDisplay(remaining);
+                    break;
+
+                case BuzzerTimerService.ACTION_TRIGGERED:
+                    onAlertTriggeredUI();
+                    break;
+
+                case BuzzerTimerService.ACTION_CANCELLED:
+                    onAlertCancelledUI();
+                    break;
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_buzzer);
 
-        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
         emergencyNumbers = new ArrayList<>();
+        loadEmergencyContacts();
 
         sosButton = findViewById(R.id.btn_sos);
         pulseView = findViewById(R.id.pulseView);
@@ -57,27 +89,19 @@ public class BuzzerActivity extends AppCompatActivity {
         tvCountdown = findViewById(R.id.tv_countdown);
         tvEmergencyNumber = findViewById(R.id.tv_emergency_number);
 
-        loadEmergencyContacts();
-        updateContactsDisplay();
+        View btnBack = findViewById(R.id.btn_back);
+        if (btnBack != null) {
+            btnBack.setOnClickListener(v -> finish());
+        }
 
-        sosButton.setOnClickListener(v -> {
-            if (isAlertScheduled) {
-                cancelEmergencyAlert();
-            } else {
-                loadEmergencyContacts();
-                updateContactsDisplay();
-                if (emergencyNumbers.isEmpty()) {
-                    Toast.makeText(this, "Please add emergency contacts first!", Toast.LENGTH_LONG).show();
-                    startActivity(new Intent(this, EmergencyContactActivity.class));
-                } else if (!SmsHelper.hasSmsPermission(this)) {
-                    requestAlertPermissions();
-                } else {
-                    promptDelayTime();
-                }
-            }
-        });
+        View cardContacts = findViewById(R.id.card_contacts_info);
+        if (cardContacts != null) {
+            cardContacts.setOnClickListener(v -> startActivity(new Intent(this, EmergencyContactActivity.class)));
+        }
 
-        startIdlePulse();
+        sosButton.setOnClickListener(v -> handleSosButtonClick());
+
+        checkAndRequestPermissions();
     }
 
     @Override
@@ -85,110 +109,216 @@ public class BuzzerActivity extends AppCompatActivity {
         super.onResume();
         loadEmergencyContacts();
         updateContactsDisplay();
+        registerServiceReceiver();
+        syncUIWithServiceState();
     }
 
-    private void loadEmergencyContacts() {
-        emergencyNumbers.clear();
-        emergencyNumbers.addAll(SmsHelper.getSavedEmergencyNumbers(this));
+    @Override
+    protected void onPause() {
+        super.onPause();
+        unregisterServiceReceiver();
+        if (localCountDownTimer != null) {
+            localCountDownTimer.cancel();
+            localCountDownTimer = null;
+        }
     }
 
-    private void updateContactsDisplay() {
-        if (emergencyNumbers.isEmpty()) {
-            tvEmergencyNumber.setText("No Contacts Added");
-        } else if (emergencyNumbers.size() == 1) {
-            tvEmergencyNumber.setText("1 Contact Secured");
+    private void registerServiceReceiver() {
+        if (!isReceiverRegistered) {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(BuzzerTimerService.ACTION_TICK);
+            filter.addAction(BuzzerTimerService.ACTION_TRIGGERED);
+            filter.addAction(BuzzerTimerService.ACTION_CANCELLED);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(serviceReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(serviceReceiver, filter);
+            }
+            isReceiverRegistered = true;
+        }
+    }
+
+    private void unregisterServiceReceiver() {
+        if (isReceiverRegistered) {
+            try {
+                unregisterReceiver(serviceReceiver);
+            } catch (Exception ignored) {}
+            isReceiverRegistered = false;
+        }
+    }
+
+    /**
+     * Synchronizes UI with the actual persistent state of BuzzerTimerService.
+     */
+    private void syncUIWithServiceState() {
+        if (BuzzerTimerService.isTriggered(this)) {
+            onAlertTriggeredUI();
+        } else if (BuzzerTimerService.isTimerActive(this)) {
+            long targetTime = BuzzerTimerService.getTargetTime(this);
+            long remaining = targetTime - System.currentTimeMillis();
+            if (remaining > 0) {
+                onTimerRunningUI(remaining);
+            } else {
+                onAlertTriggeredUI();
+            }
         } else {
-            tvEmergencyNumber.setText(emergencyNumbers.size() + " Contacts Secured");
+            onAlertCancelledUI();
         }
     }
 
-    private void requestAlertPermissions() {
-        List<String> needed = new ArrayList<>();
-        if (!SmsHelper.hasSmsPermission(this)) {
-            needed.add(Manifest.permission.SEND_SMS);
-        }
-        if (!EmergencyLocationHelper.hasLocationPermission(this)) {
-            needed.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        }
-        if (!needed.isEmpty()) {
-            ActivityCompat.requestPermissions(this, needed.toArray(new String[0]), PERMISSION_REQUEST_CODE);
+    private void handleSosButtonClick() {
+        if (BuzzerTimerService.isTriggered(this)) {
+            // Stop siren and reset
+            BuzzerTimerService.stopSiren(this);
+            onAlertCancelledUI();
+            Toast.makeText(this, "Emergency siren stopped", Toast.LENGTH_SHORT).show();
+        } else if (BuzzerTimerService.isTimerActive(this)) {
+            // Cancel active countdown
+            BuzzerTimerService.cancelTimer(this);
+            onAlertCancelledUI();
+            Toast.makeText(this, "Emergency alert cancelled", Toast.LENGTH_SHORT).show();
+        } else {
+            // Not active: check contacts and show timer dialog
+            if (emergencyNumbers.isEmpty()) {
+                Toast.makeText(this, "Please add emergency contacts first!", Toast.LENGTH_LONG).show();
+                startActivity(new Intent(this, EmergencyContactActivity.class));
+            } else {
+                promptDelayTimeDialog();
+            }
         }
     }
 
-    private void promptDelayTime() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Safety Delay");
-        builder.setMessage("Set countdown for emergency alert (minutes):");
+    private void promptDelayTimeDialog() {
+        String[] options = {
+                "30 Seconds (Quick Check)",
+                "1 Minute (Short Walk)",
+                "2 Minutes (Standard Transit)",
+                "5 Minutes (Extended Walk)",
+                "Custom Duration (Minutes)",
+                "🚨 SEND SOS IMMEDIATELY"
+        };
 
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Schedule Safety Timer")
+                .setItems(options, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            startCountdownTimer(30 * 1000L);
+                            break;
+                        case 1:
+                            startCountdownTimer(60 * 1000L);
+                            break;
+                        case 2:
+                            startCountdownTimer(2 * 60 * 1000L);
+                            break;
+                        case 3:
+                            startCountdownTimer(5 * 60 * 1000L);
+                            break;
+                        case 4:
+                            showCustomTimeDialog();
+                            break;
+                        case 5:
+                            dispatchSosImmediately();
+                            break;
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showCustomTimeDialog() {
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setHint("Minutes (e.g. 3)");
         input.setText("1");
-        builder.setView(input);
+        input.setPadding(48, 32, 48, 16);
 
-        builder.setPositiveButton("Set Timer", (dialog, which) -> {
-            String delayStr = input.getText().toString().trim();
-            if (delayStr.isEmpty()) {
-                Toast.makeText(this, "Enter minutes (1 - 1440)", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            try {
-                int delayMinutes = Integer.parseInt(delayStr);
-                if (delayMinutes < 1 || delayMinutes > 1440) {
-                    Toast.makeText(this, "Enter a delay between 1 and 1440 minutes", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                scheduleAlert(delayMinutes * 60000L);
-            } catch (NumberFormatException e) {
-                Toast.makeText(this, "Enter a valid number of minutes", Toast.LENGTH_SHORT).show();
-            }
-        });
-        builder.setNegativeButton("Cancel", null);
-        builder.show();
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Custom Timer Duration")
+                .setMessage("Enter delay before emergency alert is dispatched:")
+                .setView(input)
+                .setPositiveButton("Start Timer", (dialog, which) -> {
+                    String str = input.getText().toString().trim();
+                    if (!str.isEmpty()) {
+                        try {
+                            int minutes = Integer.parseInt(str);
+                            if (minutes <= 0) minutes = 1;
+                            startCountdownTimer(minutes * 60000L);
+                        } catch (NumberFormatException e) {
+                            Toast.makeText(this, "Please enter a valid number", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
-    private void scheduleAlert(long delayMillis) {
-        isAlertScheduled = true;
+    private void startCountdownTimer(long delayMillis) {
+        BuzzerTimerService.startTimer(this, delayMillis);
+        onTimerRunningUI(delayMillis);
+        Toast.makeText(this, "Safety timer active. Running in background.", Toast.LENGTH_SHORT).show();
+    }
+
+    private void dispatchSosImmediately() {
+        Intent intent = new Intent(this, BuzzerTimerService.class);
+        intent.setAction(BuzzerTimerService.ACTION_TRIGGER_IMMEDIATELY);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent);
+        } else {
+            startService(intent);
+        }
+        onAlertTriggeredUI();
+        Toast.makeText(this, "Emergency SOS dispatched immediately!", Toast.LENGTH_LONG).show();
+    }
+
+    private void onTimerRunningUI(long remainingMillis) {
         sosButton.setText("CANCEL");
         tvStatus.setText("ALERT SCHEDULED");
         startActivePulse();
+        updateCountdownDisplay(remainingMillis);
 
-        alertRunnable = this::triggerEmergencyAlert;
-        handler.postDelayed(alertRunnable, delayMillis);
-
-        if (countDownTimer != null) countDownTimer.cancel();
-        countDownTimer = new CountDownTimer(delayMillis, 1000) {
+        if (localCountDownTimer != null) {
+            localCountDownTimer.cancel();
+        }
+        localCountDownTimer = new CountDownTimer(remainingMillis, 1000) {
             @Override
             public void onTick(long millisUntilFinished) {
-                int minutes = (int) (millisUntilFinished / 1000) / 60;
-                int seconds = (int) (millisUntilFinished / 1000) % 60;
-                tvCountdown.setText(String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds));
+                updateCountdownDisplay(millisUntilFinished);
             }
 
             @Override
             public void onFinish() {
-                tvCountdown.setText("00:00");
+                updateCountdownDisplay(0);
             }
         }.start();
     }
 
-    private void cancelEmergencyAlert() {
-        if (alertRunnable != null) handler.removeCallbacks(alertRunnable);
-        if (countDownTimer != null) countDownTimer.cancel();
-        isAlertScheduled = false;
+    private void onAlertTriggeredUI() {
+        if (localCountDownTimer != null) {
+            localCountDownTimer.cancel();
+            localCountDownTimer = null;
+        }
+        sosButton.setText("STOP SIREN");
+        tvStatus.setText("ALERTS DISPATCHED");
+        tvCountdown.setText("00:00");
+        startActivePulse();
+    }
+
+    private void onAlertCancelledUI() {
+        if (localCountDownTimer != null) {
+            localCountDownTimer.cancel();
+            localCountDownTimer = null;
+        }
         sosButton.setText("SOS");
         tvStatus.setText("READY TO PROTECT");
         tvCountdown.setText("");
         startIdlePulse();
-        Toast.makeText(this, "Alert canceled", Toast.LENGTH_SHORT).show();
     }
 
-    public void triggerEmergencyAlert() {
-        isAlertScheduled = false;
-        sosButton.setText("SOS");
-        tvStatus.setText("DISPATCHING ALERT...");
-        tvCountdown.setText("");
-        startIdlePulse();
-        getLastLocationAndSendAlert();
+    private void updateCountdownDisplay(long millisUntilFinished) {
+        int minutes = (int) (millisUntilFinished / 1000) / 60;
+        int seconds = (int) (millisUntilFinished / 1000) % 60;
+        tvCountdown.setText(String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds));
     }
 
     private void startIdlePulse() {
@@ -217,39 +347,41 @@ public class BuzzerActivity extends AppCompatActivity {
         pulseAnimator.start();
     }
 
-    private void getLastLocationAndSendAlert() {
-        EmergencyLocationHelper.fetchBestLocation(this, fusedLocationClient, location -> {
-            boolean hasLocation = location != null;
-            double lat = hasLocation ? location.getLatitude() : 0.0;
-            double lon = hasLocation ? location.getLongitude() : 0.0;
+    private void loadEmergencyContacts() {
+        emergencyNumbers.clear();
+        emergencyNumbers.addAll(SmsHelper.getSavedEmergencyNumbers(this));
+    }
 
-            String message = EmergencyMessageFormatter.buildEmergencyMessage(
-                    "TIMER EMERGENCY ALERT!",
-                    "Safety Timer Expired",
-                    null,
-                    lat,
-                    lon,
-                    hasLocation,
-                    null
-            );
+    private void updateContactsDisplay() {
+        if (emergencyNumbers.isEmpty()) {
+            tvEmergencyNumber.setText("No Contacts Added");
+        } else {
+            tvEmergencyNumber.setText(emergencyNumbers.size() + " Contacts Secured");
+        }
+    }
 
-            SmsHelper.SmsDispatchResult result = SmsHelper.sendEmergencyAlertToSavedContacts(this, message);
-            runOnUiThread(() -> {
-                if (result.permissionMissing) {
-                    tvStatus.setText("SMS PERMISSION DENIED");
-                    Toast.makeText(this, "SMS permission denied. Cannot send SOS!", Toast.LENGTH_LONG).show();
-                } else if (result.noContacts) {
-                    tvStatus.setText("NO CONTACTS SAVED");
-                    Toast.makeText(this, "No emergency contacts saved!", Toast.LENGTH_LONG).show();
-                } else if (result.hasQueuedAny()) {
-                    tvStatus.setText("ALERTS DISPATCHED");
-                    Toast.makeText(this, "Emergency alerts sent to " + result.queuedCount + " contact(s).", Toast.LENGTH_LONG).show();
-                } else {
-                    tvStatus.setText("ALERT FAILED");
-                    Toast.makeText(this, "Failed to send SMS alerts. Check SIM/network.", Toast.LENGTH_LONG).show();
-                }
-            });
-        });
+    private void checkAndRequestPermissions() {
+        List<String> neededPermissions = new ArrayList<>();
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            neededPermissions.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS)
+                != PackageManager.PERMISSION_GRANTED) {
+            neededPermissions.add(Manifest.permission.SEND_SMS);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            neededPermissions.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+
+        if (!neededPermissions.isEmpty()) {
+            ActivityCompat.requestPermissions(this,
+                    neededPermissions.toArray(new String[0]),
+                    PERMISSION_REQUEST_CODE);
+        }
     }
 
     @Override
@@ -257,19 +389,16 @@ public class BuzzerActivity extends AppCompatActivity {
                                            @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == PERMISSION_REQUEST_CODE) {
-            if (SmsHelper.hasSmsPermission(this)) {
-                promptDelayTime();
-            } else {
-                Toast.makeText(this, "SMS permission is required to send emergency alerts.", Toast.LENGTH_LONG).show();
+            boolean allGranted = true;
+            for (int result : grantResults) {
+                if (result != PackageManager.PERMISSION_GRANTED) {
+                    allGranted = false;
+                    break;
+                }
+            }
+            if (!allGranted) {
+                Toast.makeText(this, "Permissions required for reliable emergency SOS dispatch", Toast.LENGTH_LONG).show();
             }
         }
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        if (alertRunnable != null) handler.removeCallbacks(alertRunnable);
-        if (countDownTimer != null) countDownTimer.cancel();
-        if (pulseAnimator != null) pulseAnimator.cancel();
     }
 }

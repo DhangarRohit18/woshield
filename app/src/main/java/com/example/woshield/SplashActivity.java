@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.view.WindowManager;
 import android.widget.ImageView;
 
@@ -11,12 +12,11 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.bumptech.glide.Glide;
 
-
 public class SplashActivity extends AppCompatActivity {
 
-    public static String TAG= SplashActivity.class.getSimpleName();
-
-
+    public static String TAG = SplashActivity.class.getSimpleName();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable navigateRunnable;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -28,33 +28,33 @@ public class SplashActivity extends AppCompatActivity {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         setContentView(R.layout.activity_splash);
 
-
         if (savedInstanceState != null) {
             onRestoreInstanceState(savedInstanceState);
         }
         ImageView splash = findViewById(R.id.splash_iv);
 
-
         Glide.with(this)
                 .load(R.drawable.gif_splash)
-
                 .into(splash);
 
-        new Handler().postDelayed(new Runnable() {
-
-            public void run() {
-                final Intent mainIntent = new Intent(SplashActivity.this, LoginActivity.class);
-                SplashActivity.this.startActivity(mainIntent);
-                overridePendingTransition(R.anim.fade_in, 0);
-                SplashActivity.this.finish();
-            }
-        }, 3000);
-
-
+        navigateRunnable = () -> {
+            Intent mainIntent = SessionManager.isAuthenticated(SplashActivity.this)
+                    ? (StaticLoginHelper.ROLE_ADMIN.equalsIgnoreCase(SessionManager.getUserRole(SplashActivity.this))
+                        ? new Intent(SplashActivity.this, AdminDashboard.class)
+                        : new Intent(SplashActivity.this, HomePage.class))
+                    : new Intent(SplashActivity.this, LoginActivity.class);
+            startActivity(mainIntent);
+            overridePendingTransition(R.anim.fade_in, 0);
+            finish();
+        };
+        handler.postDelayed(navigateRunnable, 3000);
     }
 
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (navigateRunnable != null) {
+            handler.removeCallbacks(navigateRunnable);
+        }
+    }
 }
-
-
-
-

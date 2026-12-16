@@ -24,7 +24,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:fontFamily="sans-serif-black"
-            android:text="JOIN EMPOWHER"
+            android:text="JOIN SAFEVAANI"
             android:textColor="@color/ws_text_on_dark"
             android:textSize="24sp" />
 
