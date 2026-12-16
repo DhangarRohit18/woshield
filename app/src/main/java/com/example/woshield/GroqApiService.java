@@ -5,9 +5,9 @@ import retrofit2.http.Body;
 import retrofit2.http.Header;
 import retrofit2.http.POST;
 
-public interface SambaNovaApiService {
+public interface GroqApiService {
     @POST("v1/chat/completions")
-    Call<SambaNovaResponse> getChatCompletion(
+    Call<GroqChatResponse> getChatCompletion(
             @Header("Authorization") String authorization,
-            @Body SambaNovaRequest request);
+            @Body GroqChatRequest request);
 }
