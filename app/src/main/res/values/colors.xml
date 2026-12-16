@@ -14,9 +14,9 @@
     <color name="button_color">#6D4AFF</color>
     <color name="dark_purple">#243047</color>
 
-    <!-- Main Surface: Warm Ivory -->
-    <color name="warm_ivory">#FFF7F0</color>
-    <color name="woshield_bg">#FFF7F0</color>
+    <!-- Main Surface: White -->
+    <color name="warm_ivory">#F8F9FC</color>
+    <color name="woshield_bg">#FFFFFF</color>
 
     <!-- Primary Text: Midnight Slate -->
     <color name="midnight_slate">#243047</color>
@@ -34,11 +34,13 @@
     <color name="woshield_card_bg">#FFFFFF</color>
     <color name="subtle_border">#E7E2EC</color>
     <color name="card_stroke">#E7E2EC</color>
+    <color name="border_dim">#EFEFF4</color>
     <color name="soft_violet">#F0ECFF</color>
     <color name="soft_violet_surface">#F0ECFF</color>
     <color name="light_lavender">#F0ECFF</color>
     <color name="disabled_surface">#F1F2F5</color>
     <color name="bottom_nav_bg">#FFFFFF</color>
+    <color name="bottom_nav_tint">#243047</color>
     <color name="black">#000000</color>
     <color name="gray">#808080</color>
     <color name="light_gray">#D3D3D3</color>
@@ -48,6 +50,7 @@
     <color name="white_translucent">#E0FFFFFF</color>
     <color name="button_text_color">#FFFFFF</color>
     <color name="secondary">#6D4AFF</color>
+    <color name="my_dark_primary">#5835E5</color>
 
     <!-- ========================================================= -->
     <!-- SEMANTIC STATUS TOKENS (Strictly used for real states)    -->
@@ -73,4 +76,64 @@
     <color name="status_emergency_dark">#8E1B1B</color>
     <color name="sos_pulse_color">#44C62828</color>
     <color name="info_blue">#1976D2</color>
+
+    <!-- ========================================================= -->
+    <!-- UNIFIED NIGHTSHIFT & TELEMETRY COMPATIBILITY TOKENS       -->
+    <!-- (Harmonized onto WoShield White + Royal Violet palette)   -->
+    <!-- ========================================================= -->
+    <color name="primary_orange">#6D4AFF</color>
+    <color name="primary_orange_hover">#5835E5</color>
+    <color name="primary_yellow">#F0ECFF</color>
+    <color name="safevaani_yellow">#F0ECFF</color>
+
+    <color name="night_cyan">#6D4AFF</color>
+    <color name="night_cyan_dim">#206D4AFF</color>
+    <color name="night_amber">#B86A08</color>
+    <color name="night_amber_dim">#20B86A08</color>
+    <color name="night_green">#16845B</color>
+    <color name="night_green_dim">#2016845B</color>
+    <color name="night_red">#C62828</color>
+    <color name="night_red_dim">#20C62828</color>
+    <color name="night_purple">#667085</color>
+    <color name="night_purple_dim">#20667085</color>
+    <color name="night_ink">#FFFFFF</color>
+    <color name="night_ink_deep">#F8F9FC</color>
+    <color name="night_ink_mid">#F0ECFF</color>
+    <color name="night_ink_card">#FFFFFF</color>
+
+    <color name="confidence_known">#16845B</color>
+    <color name="confidence_known_bg">#EAF7EE</color>
+    <color name="confidence_probable">#B86A08</color>
+    <color name="confidence_probable_bg">#FEF6E9</color>
+    <color name="confidence_outdated">#C62828</color>
+    <color name="confidence_outdated_bg">#FDEDED</color>
+    <color name="confidence_unknown">#475467</color>
+    <color name="confidence_unknown_bg">#F2F4F7</color>
+
+    <color name="ws_bg_start">#243047</color>
+    <color name="ws_bg_mid">#344054</color>
+    <color name="ws_bg_end">#6D4AFF</color>
+    <color name="ws_bg_dark">#1D2939</color>
+    <color name="ws_primary">#6D4AFF</color>
+    <color name="ws_primary_dark">#5835E5</color>
+    <color name="ws_primary_light">#F0ECFF</color>
+    <color name="ws_accent">#6D4AFF</color>
+    <color name="ws_sos_red">#C62828</color>
+    <color name="ws_sos_red_dark">#8E1B1B</color>
+    <color name="ws_sos_glow">#4DC62828</color>
+    <color name="ws_safe_teal">#16845B</color>
+    <color name="ws_safe_teal_light">#EAF7EE</color>
+    <color name="ws_plum_badge">#F0ECFF</color>
+    <color name="ws_surface_card">#FFFFFF</color>
+    <color name="ws_surface_soft">#F8F9FC</color>
+    <color name="ws_card_stroke">#E7E2EC</color>
+    <color name="ws_divider">#E7E2EC</color>
+    <color name="ws_toolbar_scrim">#991D2939</color>
+    <color name="ws_input_overlay">#26FFFFFF</color>
+    <color name="ws_text_primary">#243047</color>
+    <color name="ws_text_secondary">#667085</color>
+    <color name="ws_text_on_dark">#FFFFFF</color>
+    <color name="ws_text_on_dark_muted">#E4E7EC</color>
+    <color name="ws_bubble_bot">#F2F4F7</color>
+    <color name="ws_bubble_user">#6D4AFF</color>
 </resources>

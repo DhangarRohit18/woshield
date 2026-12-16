@@ -62,6 +62,19 @@
                 android:src="@drawable/ic_trusted_star"
                 app:tint="@color/status_warning" />
 
+            <!-- Navigate to Place -->
+            <ImageView
+                android:id="@+id/btn_navigate_place"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:contentDescription="Navigate to Safe Place"
+                android:focusable="true"
+                android:padding="6dp"
+                android:src="@drawable/ic_navigation"
+                app:tint="@color/deep_purple" />
+
             <ImageView
                 android:id="@+id/btn_edit_place"
                 android:layout_width="36dp"

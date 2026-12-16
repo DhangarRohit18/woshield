@@ -147,6 +147,19 @@
                     app:cornerRadius="12dp"
                     app:icon="@drawable/ic_add"
                     app:iconTint="@color/white" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_empty_find_safe_places"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Explore 5 Nearby Safe Places"
+                    android:textColor="@color/deep_purple"
+                    app:cornerRadius="12dp"
+                    app:icon="@drawable/nearby_safe"
+                    app:iconTint="@color/deep_purple"
+                    app:strokeColor="@color/deep_purple" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
