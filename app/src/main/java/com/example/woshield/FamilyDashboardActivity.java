@@ -75,13 +75,10 @@ public class FamilyDashboardActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
-        if (currentUser == null) {
-            if (!DemoDataSeeder.isDemoMode(this)) {
-                startActivity(new Intent(this, LoginActivity.class));
-                finish();
-                return;
-            }
+        if (!SessionManager.isAuthenticated(this)) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
         }
 
         setContentView(R.layout.activity_family_dashboard);
@@ -131,6 +128,11 @@ public class FamilyDashboardActivity extends AppCompatActivity {
 
             @Override
             public void onRevokeAccess(FamilyMember member) {
+                confirmRevokeMembership(member);
+            }
+
+            @Override
+            public void onRemoveMember(FamilyMember member, int position) {
                 confirmRevokeMembership(member);
             }
         });

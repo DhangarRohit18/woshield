@@ -44,16 +44,16 @@ public class FamilyCircleRepository {
         this.auth = FirebaseAuth.getInstance();
     }
 
-    @NonNull
+    @Nullable
     public String getCurrentUserId() {
         FirebaseUser user = auth.getCurrentUser();
-        return user != null ? user.getUid() : DemoDataSeeder.DEMO_UID;
+        return user != null ? user.getUid() : null;
     }
 
-    @NonNull
+    @Nullable
     public String getCurrentUserEmail() {
         FirebaseUser user = auth.getCurrentUser();
-        return user != null ? user.getEmail() : "ananya.sharma@woshield.org";
+        return user != null ? user.getEmail() : null;
     }
 
     private String sanitizeEmail(String email) {

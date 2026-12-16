@@ -310,6 +310,7 @@ public class HomePage extends AppCompatActivity {
 
     private void performLogout() {
         stopSurakshaService();
+        SessionManager.clearSession(this);
         mAuth.signOut();
         Intent intent = new Intent(this, LoginActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
@@ -323,13 +324,15 @@ public class HomePage extends AppCompatActivity {
         bottomNavigationView.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
             if (id == R.id.nav_home) {
-                // Already on Home screen
                 return true;
             } else if (id == R.id.nav_journey) {
-                startActivity(new Intent(this, MapsActivity.class));
+                startActivity(new Intent(this, NightPlanActivity.class));
                 return true;
             } else if (id == R.id.nav_circle) {
                 startActivity(new Intent(this, FamilyDashboardActivity.class));
+                return true;
+            } else if (id == R.id.nav_community) {
+                startActivity(new Intent(this, Nearby_Safe.class));
                 return true;
             } else if (id == R.id.nav_profile) {
                 startActivity(new Intent(this, ProfileActivity.class));

@@ -62,9 +62,12 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
     private static final double USER_LON = 73.864972;
 
     private GoogleMap mMap;
+    private OfflineNightMapView offlineMapView;
+    private boolean isOfflineMapMode = false;
     private FusedLocationProviderClient fusedLocationClient;
     private LatLng userLocation;
     private DatabaseReference dangerZoneRef;
+    private ValueEventListener dangerZonesListener;
 
     private final List<LatLng> dangerZones = new ArrayList<>();
     private final List<Circle> dangerZoneCircles = new ArrayList<>();
@@ -82,8 +85,8 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
     private TextView tvMapTitle, tvMapSubtitle;
     private TextView tvRoutineCategory, tvRoutineTime, tvRoutineStart, tvRoutineDest, tvSafeStopsCount;
     private MaterialCardView cardRoutineRouteInfo;
-    private View btnCheckDangerZone, btnStartCheckIn;
-    private ImageView btnMapBack, btnFitRoute;
+    private View btnCheckDangerZone, btnStartCheckIn, btnSeedData;
+    private ImageView btnMapBack, btnFitRoute, btnToggleOfflineMap;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -117,8 +120,11 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
 
         btnCheckDangerZone = findViewById(R.id.btn_check_danger_zone);
         btnStartCheckIn = findViewById(R.id.btn_start_journey_checkin);
+        btnSeedData = findViewById(R.id.btn_seed_nearby_data);
         btnMapBack = findViewById(R.id.btn_map_back);
         btnFitRoute = findViewById(R.id.btn_fit_route);
+        btnToggleOfflineMap = findViewById(R.id.btn_toggle_offline_map);
+        offlineMapView = findViewById(R.id.offline_map_view);
 
         if (btnMapBack != null) {
             btnMapBack.setOnClickListener(v -> finish());
@@ -126,6 +132,36 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
 
         if (btnFitRoute != null) {
             btnFitRoute.setOnClickListener(v -> fitRouteOnMap());
+        }
+
+        if (btnToggleOfflineMap != null && offlineMapView != null) {
+            btnToggleOfflineMap.setOnClickListener(v -> {
+                isOfflineMapMode = !isOfflineMapMode;
+                offlineMapView.setVisibility(isOfflineMapMode ? View.VISIBLE : View.GONE);
+                if (isOfflineMapMode) {
+                    if (userLocation != null) {
+                        NightOwlCsvRepository repo = NightOwlCsvRepository.getInstance(this);
+                        List<NightOwlRecord> all = repo.getAllRecords();
+                        List<NightOwlRecord> safeWaypoints = new ArrayList<>();
+                        for (NightOwlRecord r : all) {
+                            if (r.latitude != 0.0 && r.longitude != 0.0) {
+                                safeWaypoints.add(r);
+                                if (safeWaypoints.size() >= 6) break;
+                            }
+                        }
+                        double destLat = !safeWaypoints.isEmpty() ? safeWaypoints.get(0).latitude : userLocation.latitude;
+                        double destLon = !safeWaypoints.isEmpty() ? safeWaypoints.get(0).longitude : userLocation.longitude;
+                        offlineMapView.setRouteData(userLocation.latitude, userLocation.longitude, destLat, destLon, safeWaypoints, all);
+                    } else {
+                        Toast.makeText(this, "GPS fix unavailable yet for offline vector view", Toast.LENGTH_SHORT).show();
+                    }
+                }
+                Toast.makeText(this, isOfflineMapMode ? "Offline Vector Map Active" : "Live Map View", Toast.LENGTH_SHORT).show();
+            });
+        }
+
+        if (btnSeedData != null) {
+            btnSeedData.setVisibility(BuildConfig.DEBUG ? View.VISIBLE : View.GONE);
         }
 
         if (btnCheckDangerZone != null) {
@@ -202,7 +238,7 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
     }
 
     private void loadDangerZones() {
-        dangerZoneRef.addValueEventListener(new ValueEventListener() {
+        dangerZonesListener = new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
                 dangerZones.clear();
@@ -243,7 +279,8 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
             public void onCancelled(@NonNull DatabaseError error) {
                 Log.e(TAG, "Failed to load danger zones", error.toException());
             }
-        });
+        };
+        dangerZoneRef.addValueEventListener(dangerZonesListener);
     }
 
     private void loadSafePlacesAndPlotRoutes() {
@@ -610,18 +647,28 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
     private void addDangerZone(LatLng latLng) {
         String key = dangerZoneRef.push().getKey();
         if (key == null) return;
-        dangerZoneRef.child(key).setValue(new Dataholder(latLng.latitude, latLng.longitude))
-                .addOnSuccessListener(aVoid -> Toast.makeText(this, "Danger Zone Added", Toast.LENGTH_SHORT).show())
-                .addOnFailureListener(e -> Toast.makeText(this, "Failed to add", Toast.LENGTH_SHORT).show());
+        String email = SessionManager.getUserEmail(this);
+        if (email.isEmpty()) {
+            Toast.makeText(this, "Sign in required to submit danger zones", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Dataholder zone = new Dataholder(
+                email,
+                "User-reported Danger Zone",
+                "Submitted via Safety Map — awaiting admin verification",
+                latLng.latitude,
+                latLng.longitude
+        );
+        dangerZoneRef.child(key).setValue(zone)
+                .addOnSuccessListener(aVoid -> Toast.makeText(this, "Danger zone submitted for moderation", Toast.LENGTH_SHORT).show())
+                .addOnFailureListener(e -> Toast.makeText(this, "Failed to add: " + e.getMessage(), Toast.LENGTH_SHORT).show());
     }
 
-    public static class Dataholder {
-        public double latitude, longitude;
-
-        public Dataholder() {}
-        public Dataholder(double latitude, double longitude) {
-            this.latitude = latitude;
-            this.longitude = longitude;
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (dangerZoneRef != null && dangerZonesListener != null) {
+            dangerZoneRef.removeEventListener(dangerZonesListener);
         }
     }
 }

@@ -47,11 +47,17 @@ public class DemoDataSeeder {
     public static final double USER_LON = 73.864972;
 
     public static boolean isDemoMode(Context context) {
+        if (!BuildConfig.DEBUG || context == null) {
+            return false;
+        }
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         return prefs.getBoolean(PREF_DEMO_MODE, false);
     }
 
     public static void setDemoMode(Context context, boolean enabled) {
+        if (!BuildConfig.DEBUG || context == null) {
+            return;
+        }
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         prefs.edit().putBoolean(PREF_DEMO_MODE, enabled).apply();
     }

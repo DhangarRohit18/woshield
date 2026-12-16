@@ -14,6 +14,8 @@ public class SurakshaVoiceAI {
         threatKeywords.put("danger", "EMERGENCY");
         threatKeywords.put("emergency", "EMERGENCY");
         threatKeywords.put("i am in trouble", "EMERGENCY");
+        threatKeywords.put("medical emergency", "EMERGENCY");
+        threatKeywords.put("call an ambulance", "EMERGENCY");
         threatKeywords.put("call the police", "EMERGENCY");
         threatKeywords.put("get away from me", "THREAT");
         threatKeywords.put("leave me alone", "THREAT");

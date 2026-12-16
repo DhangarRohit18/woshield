@@ -11,7 +11,6 @@ import androidx.core.app.ActivityCompat;
 
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationServices;
-import com.google.android.gms.location.Priority;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.database.DatabaseReference;
@@ -58,31 +57,42 @@ public class EmergencyHelper {
         Context appContext = context.getApplicationContext();
         FusedLocationProviderClient locationClient = LocationServices.getFusedLocationProviderClient(appContext);
 
-        if (ActivityCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
-                && ActivityCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            // Location permission absent - finalize with 0, 0 immediately
-            finalizeSOS(appContext, 0, 0, audioUrl, checkInId, callback);
-            return;
-        }
+        // Immediately resolve best available GPS (never blocks for audio/AI/upload)
+        EmergencyLocationHelper.fetchBestLocation(appContext, locationClient, location -> {
+            if (location != null) {
+                MovementTrailTracker.getInstance().recordLocation(location);
+                finalizeSOS(appContext, location.getLatitude(), location.getLongitude(), audioUrl, checkInId, callback);
+            } else {
+                finalizeSOS(appContext, 0, 0, audioUrl, checkInId, callback);
+            }
+        });
+    }
 
-        locationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
-                .addOnSuccessListener(location -> {
-                    if (location != null) {
-                        finalizeSOS(appContext, location.getLatitude(), location.getLongitude(), audioUrl, checkInId, callback);
-                    } else {
-                        locationClient.getLastLocation().addOnSuccessListener(lastLoc -> {
-                            if (lastLoc != null) {
-                                finalizeSOS(appContext, lastLoc.getLatitude(), lastLoc.getLongitude(), audioUrl, checkInId, callback);
-                            } else {
-                                finalizeSOS(appContext, 0, 0, audioUrl, checkInId, callback);
-                            }
-                        }).addOnFailureListener(e -> finalizeSOS(appContext, 0, 0, audioUrl, checkInId, callback));
-                    }
-                })
-                .addOnFailureListener(e -> {
-                    Log.w(TAG, "getCurrentLocation failed, falling back to 0,0", e);
-                    finalizeSOS(appContext, 0, 0, audioUrl, checkInId, callback);
-                });
+    /**
+     * Convenience entry point accepting trigger source and reason while dispatching immediately.
+     */
+    public static synchronized void dispatchFullEmergency(
+            Context context,
+            String triggerSource,
+            String reason,
+            String existingAudioUrl,
+            EmergencyCallback callback) {
+        String combinedId = triggerSource != null ? triggerSource : reason;
+        dispatchSOS(context, existingAudioUrl, combinedId, callback);
+    }
+
+    /**
+     * Immediate SOS dispatch entry point when a Location fix is already available.
+     */
+    public static void triggerQuickSos(Context context, android.location.Location location) {
+        if (context == null) return;
+        Context appContext = context.getApplicationContext();
+        if (location != null) {
+            MovementTrailTracker.getInstance().recordLocation(location);
+            finalizeSOS(appContext, location.getLatitude(), location.getLongitude(), null, "quick_sos", null);
+        } else {
+            dispatchSOS(appContext, null, "quick_sos", null);
+        }
     }
 
     private static void finalizeSOS(Context context, double lat, double lon, String audioUrl, String checkInId, EmergencyCallback callback) {
@@ -114,27 +124,13 @@ public class EmergencyHelper {
         Context appContext = context.getApplicationContext();
         FusedLocationProviderClient locationClient = LocationServices.getFusedLocationProviderClient(appContext);
 
-        if (ActivityCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
-                && ActivityCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            finalizeAssistance(appContext, 0, 0, reason, routineTitle, checkInId, callback);
-            return;
-        }
-
-        locationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
-                .addOnSuccessListener(location -> {
-                    if (location != null) {
-                        finalizeAssistance(appContext, location.getLatitude(), location.getLongitude(), reason, routineTitle, checkInId, callback);
-                    } else {
-                        locationClient.getLastLocation().addOnSuccessListener(lastLoc -> {
-                            if (lastLoc != null) {
-                                finalizeAssistance(appContext, lastLoc.getLatitude(), lastLoc.getLongitude(), reason, routineTitle, checkInId, callback);
-                            } else {
-                                finalizeAssistance(appContext, 0, 0, reason, routineTitle, checkInId, callback);
-                            }
-                        }).addOnFailureListener(e -> finalizeAssistance(appContext, 0, 0, reason, routineTitle, checkInId, callback));
-                    }
-                })
-                .addOnFailureListener(e -> finalizeAssistance(appContext, 0, 0, reason, routineTitle, checkInId, callback));
+        EmergencyLocationHelper.fetchBestLocation(appContext, locationClient, location -> {
+            if (location != null) {
+                finalizeAssistance(appContext, location.getLatitude(), location.getLongitude(), reason, routineTitle, checkInId, callback);
+            } else {
+                finalizeAssistance(appContext, 0, 0, reason, routineTitle, checkInId, callback);
+            }
+        });
     }
 
     private static void finalizeAssistance(Context context, double lat, double lon, String reason, String routineTitle, String checkInId, AssistanceCallback callback) {
@@ -193,19 +189,18 @@ public class EmergencyHelper {
      * Sends SMS to authorized emergency contacts.
      */
     private static int sendSOSAlertSMS(Context context, double lat, double lon, String audioUrl) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        String contactsJson = prefs.getString("emergency_contacts", "[]");
-
-        String mapsLink = (lat != 0 && lon != 0)
-                ? "https://maps.google.com/?q=" + lat + "," + lon
-                : "Location unavailable (GPS offline)";
-
-        String message = "🚨 WOSHIELD EMERGENCY SOS! 🚨\nI am in danger! Immediate assistance needed!\nLocation: " + mapsLink;
-        if (audioUrl != null && !audioUrl.isEmpty()) {
-            message += "\nVoice Evidence: " + audioUrl;
-        }
-
-        return dispatchSMSToContacts(context, contactsJson, message);
+        boolean hasLoc = (lat != 0.0 || lon != 0.0);
+        String message = EmergencyMessageFormatter.buildEmergencyMessage(
+                "WOSHIELD EMERGENCY SOS!",
+                "Emergency SOS Triggered",
+                null,
+                lat,
+                lon,
+                hasLoc,
+                audioUrl
+        );
+        SmsHelper.SmsDispatchResult result = SmsHelper.sendEmergencyAlertToSavedContacts(context, message);
+        return result.queuedCount;
     }
 
     private static int sendAssistanceAlertSMS(Context context, double lat, double lon, String reason, String routineTitle) {
@@ -256,14 +251,17 @@ public class EmergencyHelper {
     }
 
     private static int dispatchSMSToContacts(Context context, String contactsJson, String message) {
+        SmsHelper.SmsDispatchResult result = SmsHelper.sendEmergencyAlertToSavedContacts(context, message);
+        if (result.hasQueuedAny()) {
+            return result.queuedCount;
+        }
         int count = 0;
         try {
             JSONArray array = new JSONArray(contactsJson);
             for (int i = 0; i < array.length(); i++) {
                 JSONObject contact = array.getJSONObject(i);
                 String number = contact.optString("number", "");
-                if (!number.isEmpty()) {
-                    SmsHelper.sendSMS(context, number, message);
+                if (!number.isEmpty() && SmsHelper.sendSMS(context, number, message)) {
                     count++;
                 }
             }

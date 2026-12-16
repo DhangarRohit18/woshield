@@ -162,7 +162,7 @@ public class BuzzerTimerService extends Service {
         countDownTimer = new CountDownTimer(durationMillis, 1000) {
             @Override
             public void onTick(long millisUntilFinished) {
-                Intent tickIntent = new Intent(ACTION_TICK);
+                Intent tickIntent = new Intent(ACTION_TICK).setPackage(getPackageName());
                 tickIntent.putExtra(EXTRA_REMAINING_MILLIS, millisUntilFinished);
                 tickIntent.putExtra(EXTRA_TARGET_TIME, targetEndTime);
                 sendBroadcast(tickIntent);
@@ -194,7 +194,7 @@ public class BuzzerTimerService extends Service {
         countDownTimer = new CountDownTimer(remainingMillis, 1000) {
             @Override
             public void onTick(long millisUntilFinished) {
-                Intent tickIntent = new Intent(ACTION_TICK);
+                Intent tickIntent = new Intent(ACTION_TICK).setPackage(getPackageName());
                 tickIntent.putExtra(EXTRA_REMAINING_MILLIS, millisUntilFinished);
                 tickIntent.putExtra(EXTRA_TARGET_TIME, targetEndTime);
                 sendBroadcast(tickIntent);
@@ -220,7 +220,7 @@ public class BuzzerTimerService extends Service {
         BuzzerAlarmReceiver.cancelAlarm(this);
 
         // Notify open UI
-        Intent triggerIntent = new Intent(ACTION_TRIGGERED);
+        Intent triggerIntent = new Intent(ACTION_TRIGGERED).setPackage(getPackageName());
         sendBroadcast(triggerIntent);
 
         // Play loud siren sound
@@ -250,7 +250,7 @@ public class BuzzerTimerService extends Service {
 
         saveState(false, 0, 0, false);
 
-        Intent cancelIntent = new Intent(ACTION_CANCELLED);
+        Intent cancelIntent = new Intent(ACTION_CANCELLED).setPackage(getPackageName());
         sendBroadcast(cancelIntent);
 
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -262,7 +262,7 @@ public class BuzzerTimerService extends Service {
         stopSiren();
         saveState(false, 0, 0, false);
 
-        Intent cancelIntent = new Intent(ACTION_CANCELLED);
+        Intent cancelIntent = new Intent(ACTION_CANCELLED).setPackage(getPackageName());
         sendBroadcast(cancelIntent);
 
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -332,30 +332,23 @@ public class BuzzerTimerService extends Service {
         }
 
         try {
-            fusedLocationClient.getLastLocation().addOnSuccessListener(location -> {
-                String locUrl = (location != null)
-                        ? "https://maps.google.com/?q=" + location.getLatitude() + "," + location.getLongitude()
-                        : "Location unavailable";
-                String message = "EMERGENCY ALERT!\nI am in danger! Real-time GPS: " + locUrl;
-
-                SmsManager smsManager = SmsManager.getDefault();
-                for (String number : emergencyNumbers) {
-                    try {
-                        smsManager.sendTextMessage(number, null, message, null, null);
-                        Log.d(TAG, "Fallback SMS dispatched to: " + number);
-                    } catch (Exception e) {
-                        Log.e(TAG, "Failed to send SMS to " + number, e);
-                    }
-                }
-            }).addOnFailureListener(e -> {
-                String message = "EMERGENCY ALERT!\nI am in danger! Please reach out immediately.";
-                SmsManager smsManager = SmsManager.getDefault();
-                for (String number : emergencyNumbers) {
-                    smsManager.sendTextMessage(number, null, message, null, null);
-                }
+            EmergencyLocationHelper.fetchBestLocation(this, fusedLocationClient, location -> {
+                boolean hasLocation = location != null;
+                double lat = hasLocation ? location.getLatitude() : 0.0;
+                double lon = hasLocation ? location.getLongitude() : 0.0;
+                String message = EmergencyMessageFormatter.buildEmergencyMessage(
+                        "EMERGENCY ALERT!",
+                        "Safety Timer Expired",
+                        null,
+                        lat,
+                        lon,
+                        hasLocation,
+                        null
+                );
+                SmsHelper.sendEmergencyAlertToSavedContacts(this, message);
             });
-        } catch (SecurityException se) {
-            Log.e(TAG, "Location permission missing during fallback SMS", se);
+        } catch (Exception se) {
+            Log.e(TAG, "Error during fallback SMS", se);
         }
     }
 

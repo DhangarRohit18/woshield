@@ -50,6 +50,13 @@ public class LoginActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (SessionManager.isAuthenticated(this)) {
+            startActivity(SessionManager.createLandingIntent(this));
+            finish();
+            return;
+        }
+
         setContentView(R.layout.activity_login);
 
         etEmail = findViewById(R.id.etEmail);
@@ -66,32 +73,43 @@ public class LoginActivity extends AppCompatActivity {
         btnLogin.setOnClickListener(v -> loginUser());
         tvForgotPassword.setOnClickListener(v -> resetPassword());
         tvRegister.setOnClickListener(v -> goToSignup(v));
-        
+
         btnOfflineSos.setOnClickListener(v -> handleOfflineSos());
 
         View btnSeedDemoData = findViewById(R.id.btnSeedDemoData);
-        if (btnSeedDemoData != null) {
-            btnSeedDemoData.setOnClickListener(v -> DemoDataSeeder.seedAll(this, true, null));
-        }
-
         View cardNavUser = findViewById(R.id.cardNavUserDashboard);
-        if (cardNavUser != null) {
-            cardNavUser.setOnClickListener(v -> DemoDataSeeder.prepareAndLaunch(this, HomePage.class));
-        }
-
         View cardNavFamily = findViewById(R.id.cardNavFamilyDashboard);
-        if (cardNavFamily != null) {
-            cardNavFamily.setOnClickListener(v -> DemoDataSeeder.prepareAndLaunch(this, FamilyDashboardActivity.class));
-        }
-
         View cardNavAdmin = findViewById(R.id.cardNavAdminDashboard);
+
+        int demoVisibility = BuildConfig.DEBUG ? View.VISIBLE : View.GONE;
+        if (btnSeedDemoData != null) {
+            btnSeedDemoData.setVisibility(demoVisibility);
+            if (BuildConfig.DEBUG) {
+                btnSeedDemoData.setOnClickListener(v -> DemoDataSeeder.seedAll(this, true, null));
+            }
+        }
+        if (cardNavUser != null) {
+            cardNavUser.setVisibility(demoVisibility);
+            if (BuildConfig.DEBUG) {
+                cardNavUser.setOnClickListener(v -> DemoDataSeeder.prepareAndLaunch(this, HomePage.class));
+            }
+        }
+        if (cardNavFamily != null) {
+            cardNavFamily.setVisibility(demoVisibility);
+            if (BuildConfig.DEBUG) {
+                cardNavFamily.setOnClickListener(v -> DemoDataSeeder.prepareAndLaunch(this, FamilyDashboardActivity.class));
+            }
+        }
         if (cardNavAdmin != null) {
-            cardNavAdmin.setOnClickListener(v -> DemoDataSeeder.prepareAndLaunch(this, AdminDashboard.class));
+            cardNavAdmin.setVisibility(demoVisibility);
+            if (BuildConfig.DEBUG) {
+                cardNavAdmin.setOnClickListener(v -> DemoDataSeeder.prepareAndLaunch(this, AdminDashboard.class));
+            }
         }
     }
 
     private void handleOfflineSos() {
-        if (checkPermissions()) {
+        if (SmsHelper.hasSmsPermission(this)) {
             triggerOfflineSos();
         } else {
             requestPermissions();
@@ -99,77 +117,70 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void triggerOfflineSos() {
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        List<String> contacts = SmsHelper.getSavedEmergencyNumbers(this);
+        if (contacts.isEmpty()) {
+            Toast.makeText(this, "No emergency contacts found locally! Sign in to add contacts.", Toast.LENGTH_LONG).show();
             return;
         }
 
-        Toast.makeText(this, "Fetching location...", Toast.LENGTH_SHORT).show();
-        
-        fusedLocationClient.getLastLocation().addOnSuccessListener(location -> {
-            if (location != null) {
-                sendOfflineAlerts(location);
+        Toast.makeText(this, "Fetching location & sending Offline SOS...", Toast.LENGTH_SHORT).show();
+        EmergencyLocationHelper.fetchBestLocation(this, fusedLocationClient, this::sendOfflineAlerts);
+    }
+
+    private void sendOfflineAlerts(Location location) {
+        boolean hasLocation = location != null;
+        double lat = hasLocation ? location.getLatitude() : 0.0;
+        double lon = hasLocation ? location.getLongitude() : 0.0;
+
+        String message = EmergencyMessageFormatter.buildEmergencyMessage(
+                "OFFLINE EMERGENCY ALERT!",
+                "Offline SOS Triggered",
+                null,
+                lat,
+                lon,
+                hasLocation,
+                null
+        );
+
+        SmsHelper.SmsDispatchResult result = SmsHelper.sendEmergencyAlertToSavedContacts(this, message);
+        runOnUiThread(() -> {
+            if (result.permissionMissing) {
+                Toast.makeText(this, "SMS permission denied. Cannot send SOS.", Toast.LENGTH_SHORT).show();
+            } else if (result.noContacts) {
+                Toast.makeText(this, "No emergency contacts found locally!", Toast.LENGTH_LONG).show();
+            } else if (result.hasQueuedAny()) {
+                Toast.makeText(this, "Offline SOS sent to " + result.queuedCount + " contact(s)!", Toast.LENGTH_LONG).show();
             } else {
-                Toast.makeText(this, "Could not get location. Ensure GPS is ON.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Failed to send Offline SOS. Check SIM/network.", Toast.LENGTH_LONG).show();
             }
         });
     }
 
-    private void sendOfflineAlerts(Location location) {
-        List<String> contacts = getEmergencyContacts();
-        if (contacts.isEmpty()) {
-            Toast.makeText(this, "No emergency contacts found locally!", Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        String locUrl = "https://maps.google.com/?q=" + location.getLatitude() + "," + location.getLongitude();
-        String message = "OFFLINE EMERGENCY ALERT!\nI am in danger. My location: " + locUrl;
-
-        try {
-            SmsManager smsManager = SmsManager.getDefault();
-            for (String number : contacts) {
-                smsManager.sendTextMessage(number, null, message, null, null);
-            }
-            Toast.makeText(this, "Offline SOS sent to " + contacts.size() + " contacts!", Toast.LENGTH_LONG).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "Failed to send SMS: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private List<String> getEmergencyContacts() {
-        List<String> contacts = new ArrayList<>();
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        String contactsJson = prefs.getString("emergency_contacts", "[]");
-        try {
-            JSONArray array = new JSONArray(contactsJson);
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject obj = array.getJSONObject(i);
-                contacts.add(obj.getString("number"));
-            }
-        } catch (JSONException e) {
-            e.printStackTrace();
-        }
-        return contacts;
-    }
-
     private boolean checkPermissions() {
-        return ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED &&
-               ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        return SmsHelper.hasSmsPermission(this) && EmergencyLocationHelper.hasLocationPermission(this);
     }
 
     private void requestPermissions() {
-        ActivityCompat.requestPermissions(this, 
-                new String[]{Manifest.permission.SEND_SMS, Manifest.permission.ACCESS_FINE_LOCATION}, 
-                PERMISSION_REQUEST_CODE);
+        List<String> needed = new ArrayList<>();
+        if (!SmsHelper.hasSmsPermission(this)) {
+            needed.add(Manifest.permission.SEND_SMS);
+        }
+        if (!EmergencyLocationHelper.hasLocationPermission(this)) {
+            needed.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+        if (!needed.isEmpty()) {
+            ActivityCompat.requestPermissions(this, needed.toArray(new String[0]), PERMISSION_REQUEST_CODE);
+        }
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == PERMISSION_REQUEST_CODE) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (SmsHelper.hasSmsPermission(this)) {
                 triggerOfflineSos();
             } else {
-                Toast.makeText(this, "Permissions denied. Cannot send SOS.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "SMS permission denied. Cannot send SOS.", Toast.LENGTH_SHORT).show();
             }
         }
     }
@@ -180,13 +191,6 @@ public class LoginActivity extends AppCompatActivity {
 
         if (TextUtils.isEmpty(email)) { etEmail.setError("Email required"); return; }
         if (TextUtils.isEmpty(password)) { etPassword.setError("Password required"); return; }
-
-        if (email.equals("admin@woshield.com") && password.equals("admin123")) {
-            Toast.makeText(this, "Admin Login Successful", Toast.LENGTH_SHORT).show();
-            startActivity(new Intent(LoginActivity.this, AdminDashboard.class));
-            finish();
-            return;
-        }
 
         mAuth.signInWithEmailAndPassword(email, password)
                 .addOnCompleteListener(task -> {
@@ -202,18 +206,22 @@ public class LoginActivity extends AppCompatActivity {
     private void checkUserRole() {
         FirebaseUser user = mAuth.getCurrentUser();
         if (user != null) {
+            String userEmail = user.getEmail() != null ? user.getEmail() : "";
             mDatabase.child("Users").child(user.getUid()).addListenerForSingleValueEvent(new ValueEventListener() {
                 @Override
                 public void onDataChange(@NonNull DataSnapshot snapshot) {
                     if (snapshot.exists()) {
                         String role = snapshot.child("role").getValue(String.class);
-                        if ("admin".equals(role)) {
+                        if (SessionManager.ROLE_ADMIN.equalsIgnoreCase(role)) {
+                            SessionManager.saveSession(LoginActivity.this, userEmail, SessionManager.ROLE_ADMIN, SessionManager.AUTH_FIREBASE);
                             startActivity(new Intent(LoginActivity.this, AdminDashboard.class));
                         } else {
+                            SessionManager.saveSession(LoginActivity.this, userEmail, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);
                             startActivity(new Intent(LoginActivity.this, HomePage.class));
                         }
                         finish();
                     } else {
+                        SessionManager.saveSession(LoginActivity.this, userEmail, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);
                         startActivity(new Intent(LoginActivity.this, HomePage.class));
                         finish();
                     }

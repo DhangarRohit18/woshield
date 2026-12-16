@@ -117,7 +117,10 @@ public class SurakshaService extends Service {
         @Override
         public void onLocationResult(@NonNull LocationResult locationResult) {
             Location userLoc = locationResult.getLastLocation();
-            if (userLoc != null) checkIfInRedZone(userLoc);
+            if (userLoc != null) {
+                MovementTrailTracker.getInstance().recordLocation(userLoc);
+                checkIfInRedZone(userLoc);
+            }
         }
     };
 
@@ -172,12 +175,32 @@ public class SurakshaService extends Service {
     }
 
     private void processThreatDetected(String category, String keyword) {
-        if (isRecording) return; 
-
-        Log.d(TAG, "Analysis Triggered: " + category + ". Keyword: " + keyword);
-        
+        if (isRecording) return;
+        isRecording = true;
+        Log.i(TAG, "Analysis Triggered: " + category + " [" + keyword + "]. Dispatching emergency pipeline.");
         stopListening();
-        start10SecondRecording(category, keyword);
+
+        EmergencyHelper.dispatchFullEmergency(
+                this,
+                "Voice SOS (Distress Voice Detected)",
+                "Acoustic Threat: " + category + " [" + keyword + "] • On-Device Voice Distress Recognized",
+                null,
+                new EmergencyHelper.EmergencyCallback() {
+                    @Override
+                    public void onSuccess(double lat, double lon, int contactsNotified) {
+                        Log.d(TAG, "Voice SOS dispatched (" + contactsNotified + " SMS sent). Location: " + lat + ", " + lon);
+                        isRecording = false;
+                        startListening();
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        Log.w(TAG, "Voice SOS dispatch error: " + error);
+                        isRecording = false;
+                        startListening();
+                    }
+                }
+        );
     }
 
     private void start10SecondRecording(String category, String keyword) {
@@ -248,29 +271,37 @@ public class SurakshaService extends Service {
     }
 
     private void triggerEmergencyResponse(String reason, String keyword, String audioUrl) {
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            fusedLocationClient.getLastLocation().addOnSuccessListener(location -> {
-                String locUrl = (location != null) ? "https://maps.google.com/?q=" + location.getLatitude() + "," + location.getLongitude() : "Location Unknown";
-                
-                String message = "🚨 EMPOWHER ALERT! 🚨\nReason: " + reason + "\nDetails: " + keyword + "\nLocation: " + locUrl;
-                if (audioUrl != null) {
-                    message += "\nEvidence: " + audioUrl;
-                }
-                
-                sendAlertsToContacts(message);
-            });
-        }
-    }
+        EmergencyLocationHelper.fetchBestLocation(this, fusedLocationClient, location -> {
+            boolean hasLocation = location != null;
+            double lat = hasLocation ? location.getLatitude() : 0.0;
+            double lon = hasLocation ? location.getLongitude() : 0.0;
 
-    private void sendAlertsToContacts(String message) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        String contactsJson = prefs.getString("emergency_contacts", "[]");
-        try {
-            JSONArray array = new JSONArray(contactsJson);
-            for (int i = 0; i < array.length(); i++) {
-                SmsHelper.sendSMS(this, array.getJSONObject(i).getString("number"), message);
+            String message = EmergencyMessageFormatter.buildEmergencyMessage(
+                    "SAFEVAANI VOICE SHIELD ALERT!",
+                    reason,
+                    keyword,
+                    lat,
+                    lon,
+                    hasLocation,
+                    audioUrl
+            );
+
+            SmsHelper.SmsDispatchResult result = SmsHelper.sendEmergencyAlertToSavedContacts(this, message);
+            Log.d(TAG, "Protocol SMS result: queued=" + result.queuedCount + ", failed=" + result.failedCount
+                    + ", noContacts=" + result.noContacts + ", permMissing=" + result.permissionMissing);
+
+            if (databaseReference != null) {
+                SOSLog log = new SOSLog(
+                        String.valueOf(System.currentTimeMillis()),
+                        reason + (keyword != null ? " (" + keyword + ")" : ""),
+                        lat,
+                        lon,
+                        audioUrl != null ? audioUrl : ""
+                );
+                databaseReference.push().setValue(log)
+                        .addOnFailureListener(e -> Log.e(TAG, "Failed to log Voice Shield alert", e));
             }
-        } catch (JSONException e) { Log.e(TAG, "Error sending protocol alerts", e); }
+        });
     }
 
     private void initializeSpeechRecognizer() {
