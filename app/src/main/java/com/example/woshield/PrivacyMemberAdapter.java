@@ -50,7 +50,9 @@ public class PrivacyMemberAdapter extends RecyclerView.Adapter<PrivacyMemberAdap
 
         holder.tvName.setText(member.getDisplayName() != null ? member.getDisplayName() : "Circle Member");
         String relation = member.getRelationship() != null ? member.getRelationship() : "Trusted Circle";
-        holder.tvRelation.setText(relation + " • " + (member.getEmail() != null ? member.getEmail() : ""));
+        String contactInfo = (member.getPhone() != null && !member.getPhone().isEmpty())
+                ? member.getPhone() : (member.getEmail() != null ? member.getEmail() : "");
+        holder.tvRelation.setText(contactInfo.isEmpty() ? relation : (relation + " • " + contactInfo));
 
         CirclePermissions perms = member.getPermissions();
         if (perms != null) {

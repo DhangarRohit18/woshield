@@ -9,7 +9,6 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.List;
@@ -39,15 +38,21 @@ public class ContactAdapter extends RecyclerView.Adapter<ContactAdapter.ContactV
     @Override
     public void onBindViewHolder(@NonNull ContactViewHolder holder, int position) {
         JSONObject contact = contactList.get(position);
-        try {
-            holder.tvName.setText(contact.getString("name"));
-            holder.tvNumber.setText(contact.getString("number"));
-        } catch (JSONException e) {
-            e.printStackTrace();
-        }
+        holder.tvName.setText(contact.optString("name", ""));
+        holder.tvNumber.setText(contact.optString("number", ""));
 
-        holder.btnEdit.setOnClickListener(v -> listener.onEdit(position, contact));
-        holder.btnDelete.setOnClickListener(v -> listener.onDelete(position));
+        holder.btnEdit.setOnClickListener(v -> {
+            int adapterPosition = holder.getAdapterPosition();
+            if (adapterPosition != RecyclerView.NO_POSITION) {
+                listener.onEdit(adapterPosition, contactList.get(adapterPosition));
+            }
+        });
+        holder.btnDelete.setOnClickListener(v -> {
+            int adapterPosition = holder.getAdapterPosition();
+            if (adapterPosition != RecyclerView.NO_POSITION) {
+                listener.onDelete(adapterPosition);
+            }
+        });
     }
 
     @Override

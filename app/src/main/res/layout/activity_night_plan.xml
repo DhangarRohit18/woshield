@@ -1224,11 +1224,11 @@
         android:layout_width="match_parent"
         android:layout_height="64dp"
         android:layout_gravity="bottom"
-        android:background="@color/safevaani_yellow"
+        android:background="@color/bottom_nav_bg"
         app:elevation="8dp"
         app:itemIconSize="22dp"
-        app:itemIconTint="@color/deep_purple"
-        app:itemTextColor="@color/deep_purple"
+        app:itemIconTint="@color/bottom_nav_color_selector"
+        app:itemTextColor="@color/bottom_nav_color_selector"
         app:labelVisibilityMode="labeled"
         app:menu="@menu/bottom_nav_menu" />
 

@@ -38,8 +38,13 @@ public class SOSLogAdapter extends RecyclerView.Adapter<SOSLogAdapter.LogViewHol
     public void onBindViewHolder(@NonNull LogViewHolder holder, int position) {
         SOSLog log = logList.get(position);
         
-        String dateString = new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
-                .format(new Date(Long.parseLong(log.timestamp)));
+        String dateString;
+        try {
+            dateString = new SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
+                    .format(new Date(Long.parseLong(log.timestamp)));
+        } catch (Exception e) {
+            dateString = log.timestamp != null ? log.timestamp : "Unknown time";
+        }
         
         holder.tvTimestamp.setText(dateString);
         holder.tvStatus.setText("Reason: " + log.status);

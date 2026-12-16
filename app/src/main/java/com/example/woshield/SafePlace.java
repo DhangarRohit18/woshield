@@ -2,6 +2,10 @@ package com.example.woshield;
 
 import java.io.Serializable;
 
+/**
+ * Represents a verified or seeded safe location stored under Firebase Realtime Database
+ * ("SafePlaces" or "Users/{uid}/safePlaces").
+ */
 public class SafePlace implements Serializable {
     private String id;
     private String userId;
@@ -13,17 +17,49 @@ public class SafePlace implements Serializable {
     private boolean hasCoordinates;
     private String notes;
     private boolean trusted;
+    private long timestamp;
     private long createdAt;
     private long updatedAt;
 
-    // Required default constructor for Firebase
     public SafePlace() {
+        // Required empty constructor for Firebase deserialization.
         this.trusted = true;
     }
 
-    public SafePlace(String id, String userId, String name, String category,
-                     String address, double latitude, double longitude, boolean hasCoordinates,
-                     String notes, boolean trusted) {
+    public SafePlace(
+            String id,
+            String name,
+            String category,
+            String address,
+            double latitude,
+            double longitude,
+            String notes,
+            long timestamp) {
+        this.id = id;
+        this.name = name;
+        this.category = category;
+        this.address = address;
+        this.latitude = latitude;
+        this.longitude = longitude;
+        this.hasCoordinates = latitude != 0.0 || longitude != 0.0;
+        this.notes = notes;
+        this.trusted = true;
+        this.timestamp = timestamp;
+        this.createdAt = timestamp;
+        this.updatedAt = timestamp;
+    }
+
+    public SafePlace(
+            String id,
+            String userId,
+            String name,
+            String category,
+            String address,
+            double latitude,
+            double longitude,
+            boolean hasCoordinates,
+            String notes,
+            boolean trusted) {
         this.id = id;
         this.userId = userId;
         this.name = name;
@@ -34,8 +70,10 @@ public class SafePlace implements Serializable {
         this.hasCoordinates = hasCoordinates;
         this.notes = notes;
         this.trusted = trusted;
-        this.createdAt = System.currentTimeMillis();
-        this.updatedAt = System.currentTimeMillis();
+        long now = System.currentTimeMillis();
+        this.timestamp = now;
+        this.createdAt = now;
+        this.updatedAt = now;
     }
 
     public String getId() { return id; }
@@ -67,6 +105,9 @@ public class SafePlace implements Serializable {
 
     public boolean isTrusted() { return trusted; }
     public void setTrusted(boolean trusted) { this.trusted = trusted; }
+
+    public long getTimestamp() { return timestamp; }
+    public void setTimestamp(long timestamp) { this.timestamp = timestamp; }
 
     public long getCreatedAt() { return createdAt; }
     public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }

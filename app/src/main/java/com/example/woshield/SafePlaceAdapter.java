@@ -23,6 +23,7 @@ public class SafePlaceAdapter extends RecyclerView.Adapter<SafePlaceAdapter.Safe
         void onEdit(SafePlace place);
         void onDelete(SafePlace place);
         void onSelect(SafePlace place);
+        void onNavigate(SafePlace place);
     }
 
     private final List<SafePlace> placeList;
@@ -98,6 +99,10 @@ public class SafePlaceAdapter extends RecyclerView.Adapter<SafePlaceAdapter.Safe
             holder.btnToggleTrusted.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(context, R.color.text_muted)));
         }
 
+        holder.btnNavigatePlace.setOnClickListener(v -> {
+            if (listener != null) listener.onNavigate(place);
+        });
+
         holder.btnToggleTrusted.setOnClickListener(v -> {
             if (listener != null) listener.onToggleTrusted(place);
         });
@@ -115,7 +120,7 @@ public class SafePlaceAdapter extends RecyclerView.Adapter<SafePlaceAdapter.Safe
                 if (selectionMode) {
                     listener.onSelect(place);
                 } else {
-                    listener.onEdit(place);
+                    listener.onNavigate(place);
                 }
             }
         });
@@ -129,7 +134,7 @@ public class SafePlaceAdapter extends RecyclerView.Adapter<SafePlaceAdapter.Safe
     static class SafePlaceViewHolder extends RecyclerView.ViewHolder {
         MaterialCardView cardPlaceCategory;
         TextView tvPlaceCategory, tvPlaceName, tvPlaceAddress, tvPlaceNotes;
-        ImageView btnToggleTrusted, btnEditPlace, btnDeletePlace;
+        ImageView btnToggleTrusted, btnNavigatePlace, btnEditPlace, btnDeletePlace;
 
         public SafePlaceViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -139,6 +144,7 @@ public class SafePlaceAdapter extends RecyclerView.Adapter<SafePlaceAdapter.Safe
             tvPlaceAddress = itemView.findViewById(R.id.tv_place_address);
             tvPlaceNotes = itemView.findViewById(R.id.tv_place_notes);
             btnToggleTrusted = itemView.findViewById(R.id.btn_toggle_trusted);
+            btnNavigatePlace = itemView.findViewById(R.id.btn_navigate_place);
             btnEditPlace = itemView.findViewById(R.id.btn_edit_place);
             btnDeletePlace = itemView.findViewById(R.id.btn_delete_place);
         }

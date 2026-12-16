@@ -348,18 +348,8 @@ public class BuzzerActivity extends AppCompatActivity {
     }
 
     private void loadEmergencyContacts() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        String contactsJson = prefs.getString("emergency_contacts", "[]");
-        try {
-            JSONArray array = new JSONArray(contactsJson);
-            emergencyNumbers.clear();
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject obj = array.getJSONObject(i);
-                emergencyNumbers.add(obj.getString("number"));
-            }
-        } catch (JSONException e) {
-            Log.e(TAG, "Error loading contacts", e);
-        }
+        emergencyNumbers.clear();
+        emergencyNumbers.addAll(SmsHelper.getSavedEmergencyNumbers(this));
     }
 
     private void updateContactsDisplay() {

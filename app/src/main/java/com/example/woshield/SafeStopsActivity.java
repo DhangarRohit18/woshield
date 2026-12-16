@@ -1,6 +1,8 @@
 package com.example.woshield;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
@@ -48,7 +50,7 @@ public class SafeStopsActivity extends AppCompatActivity implements SafePlaceAda
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_safe_stops);
 
-        if (FirebaseAuth.getInstance().getCurrentUser() == null && !DemoDataSeeder.isDemoMode(this)) {
+        if (!SessionManager.isAuthenticated(this)) {
             finish();
             return;
         }
@@ -73,6 +75,10 @@ public class SafeStopsActivity extends AppCompatActivity implements SafePlaceAda
 
         findViewById(R.id.btn_add_safe_place).setOnClickListener(v -> showSafePlaceDialog(null));
         findViewById(R.id.btn_empty_add_place).setOnClickListener(v -> showSafePlaceDialog(null));
+        View btnExploreNearby = findViewById(R.id.btn_empty_find_safe_places);
+        if (btnExploreNearby != null) {
+            btnExploreNearby.setOnClickListener(v -> startActivity(new Intent(this, Nearby_Safe.class)));
+        }
         findViewById(R.id.btn_view_map_safe_stops).setOnClickListener(v -> startActivity(new Intent(this, MapsActivity.class)));
 
         loadSafePlaces();
@@ -259,6 +265,51 @@ public class SafeStopsActivity extends AppCompatActivity implements SafePlaceAda
     @Override
     public void onSelect(SafePlace place) {
         // Selection handled in Routine form if launched for result
+    }
+
+    @Override
+    public void onNavigate(SafePlace place) {
+        if (place == null) return;
+
+        new AlertDialog.Builder(this)
+                .setTitle("📍 " + place.getName())
+                .setMessage("Category: " + (place.getCategory() != null ? place.getCategory() : "Safe Haven") +
+                        (place.getAddress() != null && !place.getAddress().isEmpty() ? "\nLocation: " + place.getAddress() : "") +
+                        (place.getNotes() != null && !place.getNotes().isEmpty() ? "\nNotes: " + place.getNotes() : "") +
+                        "\n\nWould you like to navigate to this safe place using Google Maps directions?")
+                .setPositiveButton("Navigate (Google Maps)", (dialog, which) -> launchGoogleMapsRoute(place))
+                .setNeutralButton("Edit Details", (dialog, which) -> onEdit(place))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void launchGoogleMapsRoute(SafePlace place) {
+        String destinationQuery;
+        if (place.isHasCoordinates() && place.getLatitude() != 0.0 && place.getLongitude() != 0.0) {
+            destinationQuery = place.getLatitude() + "," + place.getLongitude();
+        } else if (place.getAddress() != null && !place.getAddress().trim().isEmpty()) {
+            destinationQuery = Uri.encode(place.getAddress().trim());
+        } else {
+            destinationQuery = Uri.encode(place.getName());
+        }
+
+        Toast.makeText(this, "Opening direction route to " + place.getName(), Toast.LENGTH_SHORT).show();
+
+        String uriString = "https://www.google.com/maps/dir/?api=1&destination=" + destinationQuery + "&travelmode=walking";
+        Uri gmmIntentUri = Uri.parse(uriString);
+        Intent mapIntent = new Intent(Intent.ACTION_VIEW, gmmIntentUri);
+        mapIntent.setPackage("com.google.android.apps.maps");
+
+        try {
+            startActivity(mapIntent);
+        } catch (ActivityNotFoundException e) {
+            Intent fallbackIntent = new Intent(Intent.ACTION_VIEW, gmmIntentUri);
+            try {
+                startActivity(fallbackIntent);
+            } catch (Exception ex) {
+                Toast.makeText(this, "Could not open map: " + ex.getMessage(), Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 
     @Override
