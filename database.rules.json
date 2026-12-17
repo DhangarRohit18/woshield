@@ -1,0 +1,188 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "Users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && (!newData.child('role').exists() || (data.child('role').exists() && newData.child('role').val() === data.child('role').val()) || newData.child('role').val() === 'user' || auth.token.admin === true)",
+        "role": {
+          ".validate": "newData.val() === 'user' || (newData.val() === 'admin' && auth.token.admin === true)"
+        },
+        "checkIns": {
+          ".read": "auth != null && (auth.uid === $uid || (root.child('circle_members').child($uid).child(auth.uid).exists() && root.child('circle_members').child($uid).child(auth.uid).child('permissions/canViewCheckInStatus').val() === true))",
+          ".write": "auth != null && auth.uid === $uid",
+          ".indexOn": ["status", "deadlineTimestamp", "createdAt"],
+          "$checkInId": {
+            ".validate": "!newData.exists() || (newData.child('status').isString() && newData.child('deadlineTimestamp').isNumber())"
+          }
+        },
+        "routines": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".indexOn": ["active", "category"]
+        },
+        "safePlaces": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          "$placeId": {
+            ".validate": "!newData.exists() || (!newData.child('latitude').exists() || (newData.child('latitude').isNumber() && newData.child('latitude').val() >= -90 && newData.child('latitude').val() <= 90 && newData.child('longitude').isNumber() && newData.child('longitude').val() >= -180 && newData.child('longitude').val() <= 180))"
+          }
+        },
+        "sharing_sessions": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".indexOn": ["status", "expiresAt"]
+        },
+        "privacy_logs": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".indexOn": ["timestamp", "eventType"]
+        },
+        "safety_decisions": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".indexOn": ["timestamp", "decisionLevel"]
+        }
+      }
+    },
+
+    "emergencyContacts": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+
+    "emergencyAlerts": {
+      ".indexOn": ["ownerUid", "timestamp", "status"],
+      "$alertId": {
+        ".read": "auth != null && (data.child('ownerUid').val() === auth.uid || (root.child('circle_members').child(data.child('ownerUid').val()).child(auth.uid).exists() && root.child('circle_members').child(data.child('ownerUid').val()).child(auth.uid).child('permissions/canReceiveSosAlerts').val() === true))",
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid && newData.child('alertId').isString() && newData.child('triggerSource').isString() && newData.child('timestamp').isNumber()) || (data.exists() && data.child('ownerUid').val() === auth.uid && newData.child('ownerUid').val() === auth.uid))",
+        ".validate": "!newData.exists() || (!newData.child('latitude').exists() || (newData.child('latitude').isNumber() && newData.child('latitude').val() >= -90 && newData.child('latitude').val() <= 90 && newData.child('longitude').isNumber() && newData.child('longitude').val() >= -180 && newData.child('longitude').val() <= 180))"
+      }
+    },
+
+    "alerts": {
+      "$uid": {
+        ".indexOn": ["timestamp", "status"],
+        ".read": "auth != null && (auth.uid === $uid || (root.child('circle_members').child($uid).child(auth.uid).exists() && root.child('circle_members').child($uid).child(auth.uid).child('permissions/canReceiveSosAlerts').val() === true))",
+        "$alertId": {
+          ".write": "auth != null && (auth.uid === $uid || (data.exists() && root.child('circle_members').child($uid).child(auth.uid).exists() && root.child('circle_members').child($uid).child(auth.uid).child('permissions/canAcknowledgeAlerts').val() === true && newData.child('status').isString()))"
+        }
+      }
+    },
+
+    "emergency_logs": {
+      "$logId": {
+        ".indexOn": ["ownerUid", "timestamp"],
+        ".read": "auth != null && data.child('ownerUid').val() === auth.uid",
+        ".write": "auth != null && newData.child('ownerUid').val() === auth.uid"
+      }
+    },
+
+    "LiveLocations": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (root.child('circle_members').child($uid).child(auth.uid).exists() && root.child('circle_members').child($uid).child(auth.uid).child('permissions/canViewLiveLocation').val() === true))",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "!newData.exists() || (newData.child('latitude').isNumber() && newData.child('latitude').val() >= -90 && newData.child('latitude').val() <= 90 && newData.child('longitude').isNumber() && newData.child('longitude').val() >= -180 && newData.child('longitude').val() <= 180)"
+      }
+    },
+
+    "journeys": {
+      ".indexOn": ["ownerUid", "status", "deadlineTimestamp"],
+      "$journeyId": {
+        ".read": "auth != null && (data.child('ownerUid').val() === auth.uid || (root.child('circle_members').child(data.child('ownerUid').val()).child(auth.uid).exists() && root.child('circle_members').child(data.child('ownerUid').val()).child(auth.uid).child('permissions/canViewCheckInStatus').val() === true))",
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || (data.exists() && data.child('ownerUid').val() === auth.uid))"
+      }
+    },
+
+    "checkIns": {
+      ".indexOn": ["ownerUid", "status", "deadlineTimestamp"],
+      "$checkInId": {
+        ".read": "auth != null && (data.child('ownerUid').val() === auth.uid || (root.child('circle_members').child(data.child('ownerUid').val()).child(auth.uid).exists() && root.child('circle_members').child(data.child('ownerUid').val()).child(auth.uid).child('permissions/canViewCheckInStatus').val() === true))",
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || (data.exists() && data.child('ownerUid').val() === auth.uid))"
+      }
+    },
+
+    "invitations": {
+      ".indexOn": ["senderUid", "recipientEmail", "status"],
+      "$inviteId": {
+        ".read": "auth != null && (data.child('senderUid').val() === auth.uid || data.child('recipientUid').val() === auth.uid || (auth.token.email != null && data.child('recipientEmail').val() === auth.token.email))",
+        ".write": "auth != null && ((!data.exists() && newData.child('senderUid').val() === auth.uid && newData.child('status').val() === 'pending') || (data.exists() && (data.child('senderUid').val() === auth.uid || (auth.token.email != null && data.child('recipientEmail').val() === auth.token.email && newData.child('senderUid').val() === data.child('senderUid').val() && newData.child('recipientEmail').val() === data.child('recipientEmail').val()))))"
+      }
+    },
+
+    "invitations_by_email": {
+      "$sanitizedEmail": {
+        ".read": "auth != null",
+        "$inviteId": {
+          ".write": "auth != null && (root.child('invitations').child($inviteId).child('senderUid').val() === auth.uid || (auth.token.email != null && root.child('invitations').child($inviteId).child('recipientEmail').val() === auth.token.email))"
+        }
+      }
+    },
+
+    "circle_members": {
+      "$ownerUid": {
+        ".read": "auth != null && auth.uid === $ownerUid",
+        "$memberUid": {
+          ".read": "auth != null && (auth.uid === $ownerUid || auth.uid === $memberUid)",
+          ".write": "auth != null && (auth.uid === $ownerUid || (auth.uid === $memberUid && !newData.exists()) || (auth.uid === $memberUid && !data.exists() && newData.child('invitationId').isString() && root.child('invitations').child(newData.child('invitationId').val()).child('senderUid').val() === $ownerUid && root.child('invitations').child(newData.child('invitationId').val()).child('recipientEmail').val() === auth.token.email && root.child('invitations').child(newData.child('invitationId').val()).child('status').val() === 'accepted'))"
+        }
+      }
+    },
+
+    "user_wards": {
+      "$guardianUid": {
+        ".read": "auth != null && auth.uid === $guardianUid",
+        "$wardUid": {
+          ".read": "auth != null && (auth.uid === $guardianUid || auth.uid === $wardUid)",
+          ".write": "auth != null && (auth.uid === $guardianUid || auth.uid === $wardUid)"
+        }
+      }
+    },
+
+    "SafePlaces": {
+      ".indexOn": ["verificationStatus", "category"],
+      ".read": "auth != null",
+      "$placeId": {
+        ".write": "auth != null && auth.token.admin === true",
+        ".validate": "!newData.exists() || (newData.child('latitude').isNumber() && newData.child('latitude').val() >= -90 && newData.child('latitude').val() <= 90 && newData.child('longitude').isNumber() && newData.child('longitude').val() >= -180 && newData.child('longitude').val() <= 180)"
+      }
+    },
+
+    "DangerZones": {
+      ".indexOn": ["status", "timestamp"],
+      ".read": "auth != null",
+      "$zoneId": {
+        ".write": "auth != null && (auth.token.admin === true || (!data.exists() && (!newData.child('status').exists() || newData.child('status').val() === 'pending') && newData.child('latitude').isNumber() && newData.child('latitude').val() >= -90 && newData.child('latitude').val() <= 90 && newData.child('longitude').isNumber() && newData.child('longitude').val() >= -180 && newData.child('longitude').val() <= 180))"
+      }
+    },
+
+    "communityReports": {
+      ".indexOn": ["ownerUid", "status", "credibilityStatus", "createdAtMs"],
+      ".read": "auth != null",
+      "$reportId": {
+        ".write": "auth != null && (auth.token.admin === true || (!data.exists() && newData.child('ownerUid').val() === auth.uid && newData.child('status').val() === 'pending'))",
+        ".validate": "!newData.exists() || (newData.child('latitude').isNumber() && newData.child('latitude').val() >= -90 && newData.child('latitude').val() <= 90 && newData.child('longitude').isNumber() && newData.child('longitude').val() >= -180 && newData.child('longitude').val() <= 180)"
+      }
+    },
+
+    "evidence": {
+      ".indexOn": ["ownerUid", "alertId", "createdAt"],
+      "$evidenceId": {
+        ".read": "auth != null && (data.child('ownerUid').val() === auth.uid || (root.child('circle_members').child(data.child('ownerUid').val()).child(auth.uid).exists() && root.child('circle_members').child(data.child('ownerUid').val()).child(auth.uid).child('permissions/canReceiveSosAlerts').val() === true))",
+        ".write": "auth != null && newData.child('ownerUid').val() === auth.uid"
+      }
+    },
+
+    "notifications": {
+      "$uid": {
+        ".indexOn": ["createdAt", "read"],
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    }
+  }
+}
