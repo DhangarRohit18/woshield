@@ -66,6 +66,10 @@ public class DemoDataSeeder {
      * Seeds all interconnected demo data into Firebase Realtime Database and local SharedPreferences.
      */
     public static void seedAll(Context context, boolean showToast, @Nullable Runnable onDone) {
+        if (!BuildConfig.DEBUG) {
+            if (onDone != null) onDone.run();
+            return;
+        }
         setDemoMode(context, true);
 
         // 1. Seed Local Emergency Contacts

@@ -247,7 +247,7 @@ public class NightAiPlanService {
         JSONArray messages = new JSONArray();
         JSONObject sysMsg = new JSONObject();
         sysMsg.put("role", "system");
-        sysMsg.put("content", "You are SafeVaani's Personal Safety & Route Decision Engine for commuters, travelers, students, seniors, and shift workers in India. Return ONLY valid JSON matching requested keys, without markdown code fences.");
+        sysMsg.put("content", "You are WoShield's Personal Safety & Route Decision Engine for commuters, travelers, students, seniors, and shift workers in India. Return ONLY valid JSON matching requested keys, without markdown code fences.");
         messages.put(sysMsg);
 
         JSONObject userMsg = new JSONObject();

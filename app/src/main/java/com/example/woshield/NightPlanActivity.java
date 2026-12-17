@@ -1,7 +1,7 @@
 package com.example.woshield;
 
 /**
- * NightPlanActivity — SafeVaani NightShift Navigator
+ * NightPlanActivity — WoShield NightShift Navigator
  *
  * Directly displays the live interactive Leaflet Radar Map upon opening.
  * - Shows live real-time GPS coordinates of the user (continuous tracking)
@@ -800,7 +800,7 @@ public class NightPlanActivity extends AppCompatActivity {
                             obj.put("radius", 180);
                             obj.put("score", "HIGH RISK");
                             obj.put("info", desc != null ? desc : "Reported night hazard pocket");
-                            obj.put("indication", "High crime / low-light pocket. SafeVaani illuminated corridor bypasses this circle.");
+                            obj.put("indication", "Reported danger area. WoShield corridor calculation accounts for this proximity zone.");
                             dzArray.put(obj);
                         }
                     }
@@ -1301,7 +1301,7 @@ public class NightPlanActivity extends AppCompatActivity {
                         "Journey Safety Watchdog Alerts",
                         NotificationManager.IMPORTANCE_HIGH
                 );
-                channel.setDescription("Critical alerts and countdown notifications for SafeVaani journey watchdog");
+                channel.setDescription("Critical alerts and countdown notifications for WoShield journey watchdog");
                 channel.enableVibration(true);
                 channel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
                 manager.createNotificationChannel(channel);

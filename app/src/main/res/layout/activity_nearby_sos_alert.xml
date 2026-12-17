@@ -99,7 +99,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-black"
-                        android:text="Priya Sharma"
+                        android:text="Sender details loading..."
                         android:textColor="#FFFFFF"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -124,7 +124,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-black"
-                        android:text="+91 9529811731"
+                        android:text="Not disclosed"
                         android:textColor="#38BDF8"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -151,7 +151,7 @@
                         android:ellipsize="end"
                         android:fontFamily="sans-serif-bold"
                         android:maxLines="2"
-                        android:text="Near FC Road, Pune (18.5204°N, 73.8567°E)"
+                        android:text="Awaiting coordinates..."
                         android:textColor="#22C55E"
                         android:textSize="12sp" />
                 </LinearLayout>

@@ -127,20 +127,20 @@ public class FakeCallActivity extends AppCompatActivity {
     }
 
     private void triggerFakeCall() {
-        // Resolve chosen caller
-        String callerName = "Dad (Rajesh Sharma)";
-        String callerNumber = "+91 98765 43210";
+        // Resolve chosen caller without hardcoded personal phone numbers
+        String callerName = "Trusted Guardian";
+        String callerNumber = "Mobile";
 
         int checkedCallerId = chipGroupCaller.getCheckedChipId();
         if (checkedCallerId == R.id.chip_caller_mom) {
             callerName = "Mom";
-            callerNumber = "+91 98765 12345";
+            callerNumber = "Family Contact";
         } else if (checkedCallerId == R.id.chip_caller_police) {
             callerName = "Police Control Room";
             callerNumber = "100 / 112";
         } else if (checkedCallerId == R.id.chip_caller_brother) {
-            callerName = "Trusted Friend (Alex)";
-            callerNumber = "+91 98765 67890";
+            callerName = "Trusted Contact";
+            callerNumber = "Mobile";
         }
 
         // Resolve delay

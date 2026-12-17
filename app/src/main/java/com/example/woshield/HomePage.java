@@ -106,12 +106,11 @@ public class HomePage extends AppCompatActivity {
 
         mAuth = FirebaseAuth.getInstance();
         FirebaseUser currentUser = mAuth.getCurrentUser();
-        if (currentUser == null) {
-            if (!DemoDataSeeder.isDemoMode(this)) {
-                startActivity(new Intent(this, LoginActivity.class));
-                finish();
-                return;
-            }
+        String activeUid = SessionManager.resolveUid(this);
+        if (activeUid == null || activeUid.trim().isEmpty()) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
         }
 
         setContentView(R.layout.activity_home_page);
@@ -121,7 +120,6 @@ public class HomePage extends AppCompatActivity {
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
 
         initViews();
-        String activeUid = (currentUser != null) ? currentUser.getUid() : DemoDataSeeder.DEMO_UID;
         setupUserFirebaseListener(activeUid);
         setupViews();
         setupSOSButton();

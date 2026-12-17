@@ -106,10 +106,10 @@ public class IncomingCallActivity extends AppCompatActivity {
         String number = getIntent().getStringExtra(EXTRA_CALLER_NUMBER);
 
         if (name == null || name.trim().isEmpty()) {
-            name = "Dad (Rajesh Sharma)";
+            name = "Trusted Guardian";
         }
         if (number == null || number.trim().isEmpty()) {
-            number = "+91 98765 43210 • Mobile";
+            number = "WoShield Safety Line • Mobile";
         }
 
         tvCallerName.setText(name);

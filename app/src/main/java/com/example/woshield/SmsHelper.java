@@ -119,7 +119,7 @@ public class SmsHelper {
 
         String normalizedNumber = EmergencyMessageFormatter.normalizeDialableNumber(phoneNumber);
         if (normalizedNumber == null) {
-            Log.e(TAG, "Invalid emergency phone number: " + phoneNumber);
+            Log.e(TAG, "Invalid emergency phone number omitted (len=" + (phoneNumber != null ? phoneNumber.length() : 0) + ")");
             return false;
         }
 

@@ -307,7 +307,7 @@ public class NightOwlMathematicalRouter {
             URL url = new URL(urlStr);
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
-            conn.setRequestProperty("User-Agent", "SafeVaani-NightPlan/1.0 (Android)");
+            conn.setRequestProperty("User-Agent", "WoShield-NightPlan/1.0 (Android)");
             conn.setConnectTimeout(3000);
             conn.setReadTimeout(3000);
 

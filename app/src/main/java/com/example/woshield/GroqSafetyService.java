@@ -204,7 +204,7 @@ public class GroqSafetyService {
                     "1. Head to Light & People: Turn towards an open petrol pump, 24/7 medical store, or brightly lit commercial space.\n" +
                     "2. Avoid Isolated Shortcuts: Do NOT take dark alleyways or underpasses, even if they seem faster.\n" +
                     "3. Make a Visible Connection: Call a family member or friend on speakerphone so anyone near knows you are in direct contact.\n" +
-                    "4. Trigger SafeVaani Protection: Hold the RED SOS button for 2 seconds or press your phone's Power button 3 times for silent evidence recording.\n" +
+                    "4. Trigger WoShield Protection: Hold the RED SOS button for 2 seconds or press your phone's Power button 3 times for silent evidence recording.\n" +
                     "5. Emergency Helplines:\n" +
                     "   • 112 — National All-in-One Emergency\n" +
                     "   • 100 — Police Emergency | 108 — Medical Ambulance\n" +
@@ -218,7 +218,7 @@ public class GroqSafetyService {
             containsWord(q, "bus") || containsWord(q, "metro") || q.contains("road map")) {
             return "🌙 SAFE COMMUTE PROTOCOL:\n\n" +
                     "• Always Stick to 4-Lane Arterials: Well-lit multi-lane corridors carry municipal CCTV coverage and active patrol vans.\n" +
-                    "• Use SafeVaani Route Planner: Tap 'Draw Safe Route to Home' to automatically map illuminated roads and bypass unlit pockets.\n" +
+                    "• Use WoShield Route Planner: Tap 'Draw Safe Route to Home' to automatically map illuminated roads and bypass unlit pockets.\n" +
                     "• Enable 'Walk With Me': Broadcasts your live trip trajectory to designated family guardians until you arrive home.\n" +
                     "• Pre-Identify 24/7 Safe Stops: Note open hospitals, all-night chemists, and fuel stations along your route in case you need refuge.\n" +
                     "• Confirm Safe Arrival: Tap 'Confirm Safe Check-In' upon reaching home so your family receives an instant safety confirmation.";
@@ -231,7 +231,7 @@ public class GroqSafetyService {
             return "🏥 VERIFIED 24/7 MEDICAL REFUGES:\n\n" +
                     "• Level-1 Emergency ERs: Equipped with 24/7 security perimeter, ambulance bays, and high-lumen floodlights.\n" +
                     "• 24/7 Pharmacies & Chemists: Apollo, MedPlus, and local night medical stores provide safe staffed refuge points.\n" +
-                    "• On SafeVaani Map: Tap the 🏥 (Hospital) and 💊 (Medical Store) icons on your route map to view exact distance and safety refuge information.\n" +
+                    "• On WoShield Map: Tap the 🏥 (Hospital) and 💊 (Medical Store) icons on your route map to check saved location metadata and distance.\n" +
                     "• National Ambulance Helpline: Call 108 for immediate medical dispatch.";
         }
 
@@ -244,14 +244,14 @@ public class GroqSafetyService {
                     "• 108 — Emergency Medical & Ambulance Service\n" +
                     "• 101 — Fire & Rescue | 1930 — Cyber Crime Helpline\n" +
                     "• 14567 — Senior Citizen | 1098 — Child/Student | 1091 / 181 — Support\n\n" +
-                    "Tip: SafeVaani SOS automatically transmits your live GPS coordinates directly to your guardians and emergency dashboard.";
+                    "Tip: WoShield SOS automatically transmits your live GPS coordinates directly to your guardians and emergency dashboard.";
         }
 
         // 5. How App Safety Features Work
         if (containsWord(q, "sos") || q.contains("power button") || containsPrefix(q, "shak") ||
             containsWord(q, "buzzer") || containsWord(q, "video") || containsPrefix(q, "feature") ||
             containsPrefix(q, "guardian") || q.contains("check-in") || containsWord(q, "how")) {
-            return "📱 SAFEVAANI SAFETY SUITE CAPABILITIES:\n\n" +
+            return "📱 WOSHIELD SAFETY SUITE CAPABILITIES:\n\n" +
                     "• Emergency SOS: Dispatches pinpoint Google Maps live location and recorded distress audio link to your guardians.\n" +
                     "• Power Button 3-Tap: Rapidly click power 3 times to initiate silent video evidence recording.\n" +
                     "• Shake Detection: Shaking the device in distress primes the emergency response countdown.\n" +
@@ -261,7 +261,7 @@ public class GroqSafetyService {
 
         // 6. Greetings / Introduction
         if (containsWord(q, "hi") || containsWord(q, "hello") || containsWord(q, "hey") || q.contains("who are you")) {
-            return "🛡️ Hello! I am your SafeVaani AI Safety Companion.\n\n" +
+            return "🛡️ Hello! I am your WoShield AI Safety Companion.\n\n" +
                     "I provide real-time guidance on:\n" +
                     "• Safest illuminated routes for day and night commutes\n" +
                     "• De-escalation & safety steps if you feel followed or unsafe\n" +
@@ -271,7 +271,7 @@ public class GroqSafetyService {
         }
 
         // 7. Comprehensive General Safety Response
-        return "🛡️ SAFEVAANI SAFETY RECOMMENDATION:\n\n" +
+        return "🛡️ WOSHIELD SAFETY RECOMMENDATION:\n\n" +
                 "• Prioritize Well-Lit Corridors: Maintain your route along primary arterial roads under active street lighting.\n" +
                 "• Stay Alert & Connected: Keep your device charged and share your live status with your trusted circle via 'Walk With Me'.\n" +
                 "• In Any Doubt: Seek refuge at the nearest 24/7 lit petrol station or pharmacy, or hold SOS to alert your family immediately.\n" +

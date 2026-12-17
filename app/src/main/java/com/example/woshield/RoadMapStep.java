@@ -2,7 +2,7 @@ package com.example.woshield;
 
 /**
  * RoadMapStep — Data model for a turn-by-turn road navigation step
- * in SafeVaani's NightShift Road Map.
+ * in WoShield's NightShift Road Map.
  */
 public class RoadMapStep {
     public String stepSeq;

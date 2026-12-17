@@ -28,10 +28,6 @@ public final class NearbySeedHelper {
     public static final String NODE_SAFE_PLACES = "SafePlaces";
     public static final String NODE_DANGER_ZONES = "DangerZones";
 
-    // Fallback coordinates used only when live GPS/last-known location is unavailable.
-    public static final double FALLBACK_LAT = 18.46225;
-    public static final double FALLBACK_LON = 73.864972;
-
     private static final String TAG = "NearbySeedHelper";
     private static final double METERS_PER_LAT_DEGREE = 111320.0;
 
@@ -147,7 +143,7 @@ public final class NearbySeedHelper {
 
         double[] d1 = offsetCoordinates(centerLat, centerLon, 40, 210);
         Dataholder z1 = new Dataholder(
-                "safety.monitor@safevaani.app",
+                "safety.monitor@woshield.app",
                 "Unlit Pedestrian Alleyway",
                 "Broken streetlights creating dark blindspot after dusk. Avoid walking alone.",
                 d1[0],
@@ -158,7 +154,7 @@ public final class NearbySeedHelper {
 
         double[] d2 = offsetCoordinates(centerLat, centerLon, -360, 120);
         Dataholder z2 = new Dataholder(
-                "safety.monitor@safevaani.app",
+                "safety.monitor@woshield.app",
                 "Isolated Service Road Stretch",
                 "Low foot traffic and minimal lighting reported at night.",
                 d2[0],
@@ -169,7 +165,7 @@ public final class NearbySeedHelper {
 
         double[] d3 = offsetCoordinates(centerLat, centerLon, -120, -520);
         Dataholder z3 = new Dataholder(
-                "safety.monitor@safevaani.app",
+                "safety.monitor@woshield.app",
                 "Dark Underpass Crossing",
                 "Poor visibility and unpatrolled passage; take main illuminated road instead.",
                 d3[0],
@@ -180,7 +176,7 @@ public final class NearbySeedHelper {
 
         double[] d4 = offsetCoordinates(centerLat, centerLon, 440, -280);
         Dataholder z4 = new Dataholder(
-                "community.report@safevaani.app",
+                "community.report@woshield.app",
                 "Poorly Lit Parking Corner",
                 "Pending admin review after commuter alert regarding insufficient security lights.",
                 d4[0],

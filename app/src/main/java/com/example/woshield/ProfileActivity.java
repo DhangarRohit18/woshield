@@ -55,16 +55,13 @@ public class ProfileActivity extends AppCompatActivity {
         setContentView(R.layout.activity_profile);
 
         mAuth = FirebaseAuth.getInstance();
-        FirebaseUser user = mAuth.getCurrentUser();
-        if (user == null) {
-            if (!DemoDataSeeder.isDemoMode(this)) {
-                startActivity(new Intent(this, LoginActivity.class));
-                finish();
-                return;
-            }
+        currentUserId = SessionManager.resolveUid(this);
+        if (currentUserId == null || currentUserId.trim().isEmpty()) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
         }
-        
-        currentUserId = (user != null) ? user.getUid() : DemoDataSeeder.DEMO_UID;
+
         mDatabase = FirebaseDatabase.getInstance().getReference("Users").child(currentUserId);
         mStorage = FirebaseStorage.getInstance().getReference("ProfilePictures").child(currentUserId + ".jpg");
 
@@ -86,6 +83,11 @@ public class ProfileActivity extends AppCompatActivity {
         btnSaveProfile.setOnClickListener(v -> validateAndVerify());
         if (btnPrivacyCenter != null) {
             btnPrivacyCenter.setOnClickListener(v -> startActivity(new Intent(ProfileActivity.this, PrivacyCenterActivity.class)));
+        }
+
+        com.google.android.material.bottomnavigation.BottomNavigationView bottomNav = findViewById(R.id.bottom_navigation);
+        if (bottomNav != null) {
+            com.example.woshield.ui.components.BottomNavController.bind(this, bottomNav, R.id.nav_profile);
         }
     }
 
@@ -118,26 +120,14 @@ public class ProfileActivity extends AppCompatActivity {
             return;
         }
 
-        generatedOtp = String.valueOf(1000 + new Random().nextInt(9000));
-        Toast.makeText(this, "Verification OTP: " + generatedOtp, Toast.LENGTH_LONG).show();
         showOtpDialog();
     }
 
     private void showOtpDialog() {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Verify Changes");
-        final EditText inputOtp = new EditText(this);
-        inputOtp.setHint("Enter OTP");
-        inputOtp.setInputType(InputType.TYPE_CLASS_NUMBER);
-        builder.setView(inputOtp);
-
-        builder.setPositiveButton("Verify", (dialog, which) -> {
-            if (inputOtp.getText().toString().trim().equals(generatedOtp)) {
-                saveProfileToFirebase();
-            } else {
-                Toast.makeText(this, "Incorrect OTP", Toast.LENGTH_SHORT).show();
-            }
-        });
+        builder.setTitle("Confirm Profile Update");
+        builder.setMessage("Update your authenticated WoShield profile name and emergency callback number?");
+        builder.setPositiveButton("Save", (dialog, which) -> saveProfileToFirebase());
         builder.setNegativeButton("Cancel", null);
         builder.show();
     }

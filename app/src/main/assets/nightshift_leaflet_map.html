@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>SafeVaani NightShift Leaflet Radar</title>
+  <title>WoShield NightShift Radar</title>
   
   <!-- Leaflet CSS (Local Asset with unpkg fallback) -->
   <link rel="stylesheet" href="leaflet.css">
@@ -213,15 +213,15 @@
     </div>
     <div class="stat-col">
       <div class="stat-label">SAFE DISTANCE</div>
-      <div class="stat-val blue" id="statDist">2.4 KM</div>
+      <div class="stat-val blue" id="statDist">AWAITING</div>
     </div>
     <div class="stat-col">
-      <div class="stat-label">LIGHTING</div>
-      <div class="stat-val green" id="statLit">99.2% LIT</div>
+      <div class="stat-label">CORRIDOR STATUS</div>
+      <div class="stat-val green" id="statLit">GPS CHECK</div>
     </div>
     <div class="stat-col">
       <div class="stat-label">NEARBY HAVENS</div>
-      <div class="stat-val gold" id="statMesh">MED &amp; HOSP</div>
+      <div class="stat-val gold" id="statMesh">CHECKING...</div>
     </div>
   </div>
 
@@ -233,14 +233,14 @@
     (function () {
       'use strict';
 
-      // Live user coordinates (defaults to Nagpur Sitabuldi until GPS fix)
-      var userLat = 21.14580;
-      var userLng = 79.08820;
+      // Real GPS coordinates only (null until a real fix arrives)
+      var userLat = null;
+      var userLng = null;
       var hasRealGps = false;
 
-      // Destination coordinates
-      var destLat = 21.12550;
-      var destLng = 79.05150;
+      // User-selected destination coordinates only (null until selected)
+      var destLat = null;
+      var destLng = null;
       var destName = "Destination";
 
       var map = null;
@@ -252,17 +252,8 @@
 
       var loadedFacilities = [];
 
-      // Minimal Danger Zones (Subtle warning circles, NO cluttering icons)
-      var DANGER_ZONES = [
-        { name: "Cotton Market Pocket", lat: 21.14420, lng: 79.09150, radius: 180 },
-        { name: "Hingna Road Belt", lat: 21.11200, lng: 79.01200, radius: 200 },
-        { name: "Pardi Cut", lat: 21.14950, lng: 79.13500, radius: 170 },
-        { name: "Katraj Bypass Dark Pocket", lat: 18.44850, lng: 73.85620, radius: 200 },
-        { name: "Hadapsar Industrial Stretch", lat: 18.50200, lng: 73.92800, radius: 190 },
-        { name: "Hinjawadi Flyover Underpass", lat: 18.59400, lng: 73.73500, radius: 185 },
-        { name: "Swargate Unlit Lane Cut", lat: 18.49800, lng: 73.86100, radius: 175 },
-        { name: "Kharadi Canal Belt", lat: 18.54800, lng: 73.94200, radius: 180 }
-      ];
+      // Danger zones populated exclusively via Android Firebase listener
+      var DANGER_ZONES = [];
 
       function initMap() {
         if (typeof L === 'undefined') {
@@ -270,10 +261,14 @@
           return;
         }
 
+        var initialLat = userLat !== null ? userLat : 20.5937;
+        var initialLng = userLng !== null ? userLng : 78.9629;
+        var initialZoom = userLat !== null ? 15 : 5;
+
         map = L.map('map', {
           zoomControl: false,
           attributionControl: false
-        }).setView([userLat, userLng], 15);
+        }).setView([initialLat, initialLng], initialZoom);
 
         // High clarity map tiles
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -303,6 +298,7 @@
       /* ── RENDER DANGER AREAS (CLEAN SUBTLE CIRCLES) ── */
       function renderDangerZones() {
         dangerLayer.clearLayers();
+        if (userLat === null || userLng === null) return;
         DANGER_ZONES.forEach(function (dz) {
           var distToUser = calculateDistanceKm(userLat, userLng, dz.lat, dz.lng);
           if (distToUser > 25.0) return;
@@ -318,7 +314,7 @@
           }).addTo(dangerLayer).bindPopup(
             '<div class="facility-popup-card">' +
             '  <div class="facility-popup-title" style="color:#EF4444;">' + dz.name + '</div>' +
-            '  <div style="color:#CBD5E1;">Risk pocket (' + radius + 'm radius) bypassed by safe corridor.</div>' +
+            '  <div style="color:#CBD5E1;">Reported danger area (' + radius + 'm radius). Avoid if unlit.</div>' +
             '</div>'
           );
         });
@@ -335,9 +331,10 @@
         return R * c;
       }
 
-      /* ── RENDER HOSPITALS & MEDICALS ON DIFFERENT NEARBY POSITIONS ── */
+      /* ── RENDER REAL HOSPITALS & MEDICALS FROM VERIFIED/LOADED REPOSITORY ONLY ── */
       function renderNearbyHospitalsAndMedicals(externalList) {
         facilityLayer.clearLayers();
+        if (userLat === null || userLng === null) return;
 
         if (externalList && Array.isArray(externalList) && externalList.length > 0) {
           loadedFacilities = externalList;
@@ -345,7 +342,6 @@
 
         var facilitiesToRender = [];
 
-        // 1. Filter external facilities that are hospitals or pharmacies within 6km of user
         if (loadedFacilities && loadedFacilities.length > 0) {
           loadedFacilities.forEach(function (f) {
             var cat = (f.cat || '').toLowerCase();
@@ -355,79 +351,29 @@
 
             if (isHosp || isMed) {
               var distKm = calculateDistanceKm(userLat, userLng, f.lat, f.lng);
-              if (distKm <= 8.0) {
+              if (distKm <= 10.0) {
+                var rawBadge = (f.verification || f.status || 'UNVERIFIED').toUpperCase();
                 facilitiesToRender.push({
                   name: f.name,
                   type: isHosp ? 'hospital' : 'medical',
                   icon: isHosp ? '🏥' : '💊',
                   lat: f.lat,
                   lng: f.lng,
-                  badge: isHosp ? 'LEVEL-1 ER • 24/7' : '24/7 MEDICAL STORE',
-                  info: f.info || (isHosp ? '24/7 Trauma Emergency Care' : 'Verified 24/7 Open Chemist')
+                  badge: rawBadge,
+                  info: f.info || 'Check live hours before heading to location.'
                 });
               }
             }
           });
         }
 
-        // 2. If fewer than 4 nearby facilities found in database, generate realistic nearby positions around current user & route
-        if (facilitiesToRender.length < 4) {
-          var deltaLat = destLat - userLat;
-          var deltaLng = destLng - userLng;
-
-          // Distinct nearby positions distributed around start, mid-corridor, and arrival
-          var realisticPoints = [
-            {
-              name: "City Care 24/7 Hospital ER",
-              type: "hospital",
-              icon: "🏥",
-              lat: userLat + 0.0035,
-              lng: userLng + 0.0032,
-              badge: "LEVEL-1 ER • 24/7",
-              info: "Emergency trauma unit with active security and ambulance bay"
-            },
-            {
-              name: "Apollo 24/7 Medical Store",
-              type: "medical",
-              icon: "💊",
-              lat: userLat + (deltaLat * 0.35) + 0.0018,
-              lng: userLng + (deltaLng * 0.35) - 0.0022,
-              badge: "24/7 PHARMACY",
-              info: "Illuminated 24/7 pharmacy refuge with on-duty chemist"
-            },
-            {
-              name: "Sanjivani All-Night Chemist",
-              type: "medical",
-              icon: "💊",
-              lat: userLat - 0.0024,
-              lng: userLng + 0.0038,
-              badge: "24/7 MEDICAL STORE",
-              info: "High-lumen storefront with verified 24/7 emergency medicine"
-            },
-            {
-              name: "Apex Multi-Specialty Hospital ER",
-              type: "hospital",
-              icon: "🏥",
-              lat: destLat - 0.0030,
-              lng: destLng + 0.0028,
-              badge: "EMERGENCY ER • 24/7",
-              info: "24/7 Trauma Center with security perimeter and CCTV mesh"
-            },
-            {
-              name: "MedPlus 24/7 Emergency Pharmacy",
-              type: "medical",
-              icon: "💊",
-              lat: destLat + 0.0022,
-              lng: destLng - 0.0026,
-              badge: "24/7 CHEMIST",
-              info: "Verified open medical refuge near arrival neighborhood"
-            }
-          ];
-
-          facilitiesToRender = facilitiesToRender.concat(realisticPoints);
+        var meshEl = document.getElementById('statMesh');
+        if (meshEl) {
+          meshEl.innerText = facilitiesToRender.length > 0
+            ? (facilitiesToRender.length + ' FOUND')
+            : 'NONE NEARBY';
         }
 
-        // 3. Render each hospital and medical store with sleek circular icon pins
         facilitiesToRender.forEach(function (fac) {
           var pinClass = fac.type === 'hospital' ? 'hospital' : 'medical';
           var badgeColor = fac.type === 'hospital' ? '#EF4444' : '#10B981';
@@ -466,7 +412,7 @@
       }
 
       function renderUserAndRoute() {
-        if (!map) return;
+        if (!map || userLat === null || userLng === null) return;
 
         // User Location: Clean minimal blue location dot
         var userPuckIcon = L.divIcon({
@@ -486,6 +432,11 @@
             '  <div style="color:#94A3B8;">GPS Position Active</div>' +
             '</div>'
           );
+        }
+
+        if (destLat === null || destLng === null) {
+          map.setView([userLat, userLng], 15);
+          return;
         }
 
         // Destination: Clean minimal red point
@@ -578,7 +529,11 @@
 
       /* ── FIT BOUNDS ON ACTIVE ROUTE ── */
       function fitAllRouteBounds() {
-        if (!map) return;
+        if (!map || userLat === null || userLng === null) return;
+        if (destLat === null || destLng === null) {
+          map.setView([userLat, userLng], 15);
+          return;
+        }
         var points = [
           [userLat, userLng],
           [destLat, destLng]

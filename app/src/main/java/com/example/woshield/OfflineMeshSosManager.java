@@ -472,13 +472,13 @@ public class OfflineMeshSosManager {
             WifiManager wifiManager = (WifiManager) appContext.getSystemService(Context.WIFI_SERVICE);
             if (wifiManager != null) {
                 if (multicastLock == null) {
-                    multicastLock = wifiManager.createMulticastLock("SafeVaaniSosMeshLock");
+                    multicastLock = wifiManager.createMulticastLock("WoShieldSosMeshLock");
                     multicastLock.setReferenceCounted(true);
                 }
                 if (!multicastLock.isHeld()) multicastLock.acquire();
 
                 if (wifiLock == null) {
-                    wifiLock = wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "SafeVaaniWifiLock");
+                    wifiLock = wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "WoShieldWifiLock");
                     wifiLock.setReferenceCounted(false);
                 }
                 if (!wifiLock.isHeld()) wifiLock.acquire();
