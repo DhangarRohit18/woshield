@@ -71,9 +71,13 @@ public class RoadMapAdapter extends RecyclerView.Adapter<RoadMapAdapter.RoadMapV
 
         // Google Maps navigation to this specific road step
         holder.btnNavigateStep.setOnClickListener(v -> {
+            if (!com.example.woshield.core.UnifiedLocationManager.isValidLatLng(step.latitude, step.longitude)) {
+                Toast.makeText(context, "Coordinates unavailable for " + step.roadName, Toast.LENGTH_SHORT).show();
+                return;
+            }
             try {
-                double lat = step.latitude != 0.0 ? step.latitude : 21.1458;
-                double lng = step.longitude != 0.0 ? step.longitude : 79.0882;
+                double lat = step.latitude;
+                double lng = step.longitude;
                 Uri gmmIntentUri = Uri.parse(String.format(Locale.US, "google.navigation:q=%f,%f&mode=w", lat, lng));
                 Intent mapIntent = new Intent(Intent.ACTION_VIEW, gmmIntentUri);
                 mapIntent.setPackage("com.google.android.apps.maps");

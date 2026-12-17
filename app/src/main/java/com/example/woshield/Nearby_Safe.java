@@ -59,10 +59,6 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
     private static final String TAG = "Nearby_Safe";
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1001;
 
-    // Fallback baseline coordinates (Nagpur anchor) if GPS is cold or unavailable
-    private static final double DEFAULT_LAT = 21.14580;
-    private static final double DEFAULT_LON = 79.08820;
-
     private GoogleMap googleMap;
     private FusedLocationProviderClient fusedLocationClient;
     private LatLng currentUserLocation;
@@ -172,7 +168,11 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
                     etSemanticSearch.setText("");
                 }
                 btnClearSearch.setVisibility(View.GONE);
-                seedSafePlacesAroundLocation(currentUserLocation != null ? currentUserLocation : new LatLng(DEFAULT_LAT, DEFAULT_LON));
+                if (currentUserLocation != null) {
+                    seedSafePlacesAroundLocation(currentUserLocation);
+                } else {
+                    performOfflineSemanticSearch("");
+                }
             });
         }
 
@@ -222,16 +222,21 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
             if (etSemanticSearch != null) etSemanticSearch.setText("transit metro bus");
             performOfflineSemanticSearch("transit metro bus");
         });
-        if (chipSeedNearby != null) chipSeedNearby.setOnClickListener(v -> {
-            Toast.makeText(this, "Seeding nearby safe & danger locations...", Toast.LENGTH_SHORT).show();
-            NearbySeedHelper.seedAroundCurrentLocation(this, fusedLocationClient, true,
-                    (success, centerLat, centerLon, safeCount, dangerCount) -> {
-                        if (success) {
-                            onLocationResolved(new LatLng(centerLat, centerLon));
-                            loadFirebaseDangerOverlays();
-                        }
-                    });
-        });
+        if (chipSeedNearby != null) {
+            chipSeedNearby.setVisibility(BuildConfig.DEBUG ? View.VISIBLE : View.GONE);
+            if (BuildConfig.DEBUG) {
+                chipSeedNearby.setOnClickListener(v -> {
+                    Toast.makeText(this, "Seeding debug sample places...", Toast.LENGTH_SHORT).show();
+                    NearbySeedHelper.seedAroundCurrentLocation(this, fusedLocationClient, true,
+                            (success, centerLat, centerLon, safeCount, dangerCount) -> {
+                                if (success) {
+                                    onLocationResolved(new LatLng(centerLat, centerLon));
+                                    loadFirebaseDangerOverlays();
+                                }
+                            });
+                });
+            }
+        }
     }
 
     @Override
@@ -260,7 +265,6 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
 
         checkLocationPermissionAndFetch();
         dangerZonesRef = FirebaseDatabase.getInstance().getReference(NearbySeedHelper.NODE_DANGER_ZONES);
-        NearbySeedHelper.seedIfEmpty(this, fusedLocationClient, (s, lat, lon, sc, dc) -> loadFirebaseDangerOverlays());
         loadFirebaseDangerOverlays();
     }
 
@@ -311,8 +315,7 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
                     new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION},
                     LOCATION_PERMISSION_REQUEST_CODE
             );
-            // In the meantime, seed around default location so user does not see a blank map
-            seedSafePlacesAroundLocation(new LatLng(DEFAULT_LAT, DEFAULT_LON));
+            showGpsUnavailableState();
             return;
         }
 
@@ -324,9 +327,18 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
         if (googleMap != null && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             try {
                 googleMap.setMyLocationEnabled(true);
-            } catch (SecurityException e) {
-                Log.e(TAG, "SecurityException enabling MyLocation: " + e.getMessage());
+            } catch (SecurityException ignored) {
             }
+        }
+    }
+
+    private void showGpsUnavailableState() {
+        if (progressBar != null) progressBar.setVisibility(View.GONE);
+        if (tvHeaderSubtitle != null) {
+            tvHeaderSubtitle.setText("GPS unavailable or permission denied — search a city/locality below");
+        }
+        if (tvPlaceCountBadge != null) {
+            tvPlaceCountBadge.setText(safePlacesList.size() + " Places");
         }
     }
 
@@ -335,31 +347,17 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
 
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
                 && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            seedSafePlacesAroundLocation(new LatLng(DEFAULT_LAT, DEFAULT_LON));
+            showGpsUnavailableState();
             return;
         }
 
-        fusedLocationClient.getLastLocation().addOnSuccessListener(this, location -> {
-            if (location != null) {
+        EmergencyLocationHelper.fetchBestLocation(this, fusedLocationClient, location -> {
+            if (location != null && com.example.woshield.core.UnifiedLocationManager.isValidLatLng(
+                    location.getLatitude(), location.getLongitude())) {
                 onLocationResolved(new LatLng(location.getLatitude(), location.getLongitude()));
             } else {
-                // Request single fresh high accuracy update
-                fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
-                        .addOnSuccessListener(this, freshLocation -> {
-                            if (freshLocation != null) {
-                                onLocationResolved(new LatLng(freshLocation.getLatitude(), freshLocation.getLongitude()));
-                            } else {
-                                onLocationResolved(new LatLng(DEFAULT_LAT, DEFAULT_LON));
-                            }
-                        })
-                        .addOnFailureListener(this, e -> {
-                            Log.w(TAG, "Failed to get fresh location, using default", e);
-                            onLocationResolved(new LatLng(DEFAULT_LAT, DEFAULT_LON));
-                        });
+                showGpsUnavailableState();
             }
-        }).addOnFailureListener(this, e -> {
-            Log.w(TAG, "Failed to get last location, using default", e);
-            onLocationResolved(new LatLng(DEFAULT_LAT, DEFAULT_LON));
         });
     }
 
@@ -373,10 +371,10 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
      * Executes the 4-stage Regex + Cosine Similarity + Distance offline search pipeline.
      */
     private void performOfflineSemanticSearch(String query) {
-        if (currentUserLocation == null) {
-            currentUserLocation = new LatLng(DEFAULT_LAT, DEFAULT_LON);
+        if (TextUtils.isEmpty(query) && currentUserLocation == null) {
+            showGpsUnavailableState();
+            return;
         }
-
         if (TextUtils.isEmpty(query)) {
             seedSafePlacesAroundLocation(currentUserLocation);
             return;
@@ -384,8 +382,8 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
 
         if (progressBar != null) progressBar.setVisibility(View.VISIBLE);
 
-        double uLat = currentUserLocation.latitude;
-        double uLng = currentUserLocation.longitude;
+        double uLat = currentUserLocation != null ? currentUserLocation.latitude : 0.0;
+        double uLng = currentUserLocation != null ? currentUserLocation.longitude : 0.0;
 
         // Run Offline Semantic Search Engine (Regex + Cosine Sim + Structured Filter + Distance)
         List<OfflineSemanticSearchEngine.SearchResult> searchResults =
@@ -410,11 +408,13 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
                 phone = "104";
             }
 
+            String verificationLabel = r.getVerificationStatusLabel();
             String notes = (r.hoursNote != null ? r.hoursNote : "") +
-                    " • [" + (r.evidenceStatus != null ? r.evidenceStatus.toUpperCase() : "KNOWN") + "]" +
+                    " • [" + verificationLabel + "]" +
+                    (r.coordinatePrecision != null && !r.coordinatePrecision.isEmpty() ? " • " + r.coordinatePrecision : "") +
                     " • Sim: " + Math.round(sr.cosineSimilarity * 100) + "%";
 
-            safePlacesList.add(createSafePlace(
+            NearbySafePlace nsp = createSafePlace(
                     r.recordId,
                     r.name,
                     catTag,
@@ -424,9 +424,15 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
                     uLat,
                     uLng,
                     phone,
-                    r.evidenceStatus != null ? r.evidenceStatus.toUpperCase() : "KNOWN",
+                    verificationLabel,
                     notes
-            ));
+            );
+            nsp.setSourceUrl(r.sourceUrl);
+            nsp.setVerificationStatus(r.verificationStatus);
+            nsp.setLastVerifiedAt(r.lastVerifiedAt);
+            nsp.setOperatingHours(r.hoursNote);
+            nsp.setExpiresAt(r.expiresAt);
+            safePlacesList.add(nsp);
         }
 
         if (progressBar != null) progressBar.setVisibility(View.GONE);
@@ -476,10 +482,11 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
                     phone = "104";
                 }
 
+                String verificationLabel = r.getVerificationStatusLabel();
                 String notes = (r.hoursNote != null ? r.hoursNote : "") +
-                        " • [" + (r.evidenceStatus != null ? r.evidenceStatus.toUpperCase() : "KNOWN") + "]";
+                        " • [" + verificationLabel + "]";
 
-                safePlacesList.add(createSafePlace(
+                NearbySafePlace nsp = createSafePlace(
                         r.recordId,
                         r.name,
                         catTag,
@@ -489,17 +496,16 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
                         uLat,
                         uLng,
                         phone,
-                        r.evidenceStatus != null ? r.evidenceStatus.toUpperCase() : "KNOWN",
+                        verificationLabel,
                         notes
-                ));
+                );
+                nsp.setSourceUrl(r.sourceUrl);
+                nsp.setVerificationStatus(r.verificationStatus);
+                nsp.setLastVerifiedAt(r.lastVerifiedAt);
+                nsp.setOperatingHours(r.hoursNote);
+                nsp.setExpiresAt(r.expiresAt);
+                safePlacesList.add(nsp);
             }
-        } else {
-            // Fallback seed (Nagpur Ground-Truth Havens)
-            safePlacesList.add(createSafePlace("NAG095", "Nagpur Police Commissionerate", "POLICE", "Sitabuldi, Nagpur", 21.1458, 79.0882, uLat, uLng, "100", "KNOWN", "24/7 Police Headquarters"));
-            safePlacesList.add(createSafePlace("NAG073", "Kingsway Hospitals 24/7", "HOSPITAL", "Near Kasturchand Park, Nagpur", 21.1543, 79.0814, uLat, uLng, "0712-6622222", "PROBABLE", "24/7 Multi-Speciality Trauma Care"));
-            safePlacesList.add(createSafePlace("NAG054", "Sitabuldi Metro Transit Hub", "TRANSIT", "Sitabuldi Interchange, Nagpur", 21.1458, 79.0882, uLat, uLng, "0712-2555555", "KNOWN", "Central Nagpur Metro Transit Junction"));
-            safePlacesList.add(createSafePlace("NAG076", "Medical Square 24H Chemist", "SAFE HAVEN", "Medical Square, Nagpur", 21.1290, 79.0850, uLat, uLng, "0712-2744444", "PROBABLE", "24/7 Emergency Pharmacy & Chemist"));
-            safePlacesList.add(createSafePlace("NAG067", "AIIMS Nagpur Emergency & Trauma", "HOSPITAL", "MIHAN, Nagpur", 21.0493, 79.0478, uLat, uLng, "108", "PROBABLE", "Apex Trauma Center & 24/7 Emergency"));
         }
 
         // Sort by real-time distance (nearest safe place first)
@@ -736,8 +742,8 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
                 enableMapLocationLayer();
                 requestUserLocation();
             } else {
-                Toast.makeText(this, "Location permission denied. Showing places near default area.", Toast.LENGTH_LONG).show();
-                seedSafePlacesAroundLocation(new LatLng(DEFAULT_LAT, DEFAULT_LON));
+                Toast.makeText(this, "Location permission denied. Search a city or locality to browse offline records.", Toast.LENGTH_LONG).show();
+                showGpsUnavailableState();
             }
         }
     }

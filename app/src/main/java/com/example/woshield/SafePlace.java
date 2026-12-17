@@ -20,10 +20,17 @@ public class SafePlace implements Serializable {
     private long timestamp;
     private long createdAt;
     private long updatedAt;
+    private String sourceUrl;
+    private String verificationStatus; // VERIFIED, PROBABLE, OUTDATED, UNVERIFIED
+    private long lastVerifiedAt;
+    private String operatingHours;
+    private String contactDetails;
+    private long expiresAt;
 
     public SafePlace() {
         // Required empty constructor for Firebase deserialization.
-        this.trusted = true;
+        this.trusted = false;
+        this.verificationStatus = "UNVERIFIED";
     }
 
     public SafePlace(
@@ -114,4 +121,30 @@ public class SafePlace implements Serializable {
 
     public long getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
+
+    public String getSourceUrl() { return sourceUrl; }
+    public void setSourceUrl(String sourceUrl) { this.sourceUrl = sourceUrl; }
+
+    public String getVerificationStatus() {
+        return verificationStatus != null ? verificationStatus : "UNVERIFIED";
+    }
+    public void setVerificationStatus(String verificationStatus) { this.verificationStatus = verificationStatus; }
+
+    public long getLastVerifiedAt() { return lastVerifiedAt; }
+    public void setLastVerifiedAt(long lastVerifiedAt) { this.lastVerifiedAt = lastVerifiedAt; }
+
+    public String getOperatingHours() { return operatingHours; }
+    public void setOperatingHours(String operatingHours) { this.operatingHours = operatingHours; }
+
+    public String getContactDetails() { return contactDetails; }
+    public void setContactDetails(String contactDetails) { this.contactDetails = contactDetails; }
+
+    public long getExpiresAt() { return expiresAt; }
+    public void setExpiresAt(long expiresAt) { this.expiresAt = expiresAt; }
+
+    public boolean isVerified(long nowMs) {
+        if (!"VERIFIED".equalsIgnoreCase(verificationStatus)) return false;
+        if (expiresAt > 0 && nowMs > expiresAt) return false;
+        return lastVerifiedAt > 0 && sourceUrl != null && !sourceUrl.trim().isEmpty();
+    }
 }

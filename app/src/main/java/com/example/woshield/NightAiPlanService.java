@@ -32,11 +32,9 @@ public class NightAiPlanService {
 
     private static final String TAG = "NightAiPlanService";
 
-    // User-provided OpenAI ChatGPT API Key (Replace with your actual key or configure via BuildConfig)
-    private static final String OPENAI_API_KEY = "YOUR_OPENAI_API_KEY";
-
-    // Groq Fallback API Key
-    private static final String GROQ_API_KEY = GroqSafetyService.API_KEY;
+    // Read optional keys from BuildConfig (configured locally/via backend proxy, never committed)
+    private static final String OPENAI_API_KEY = BuildConfig.OPENAI_API_KEY;
+    private static final String GROQ_API_KEY = BuildConfig.GROQ_API_KEY;
 
     private final Context context;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());

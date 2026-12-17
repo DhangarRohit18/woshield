@@ -71,8 +71,10 @@ public class NightOwlMathematicalRouter {
         NightOwlCsvRepository repo = NightOwlCsvRepository.getInstance(context);
         List<NightOwlRecord> allRecords = repo.getAllRecords();
 
-        // 1. Resolve destination coordinates using offline semantic search (Regex + Cosine Sim + Distance)
         double[] destCoords = resolveDestinationCoordinates(context, destinationText, userLat, userLng, allRecords);
+        if (destCoords == null) {
+            return null;
+        }
         double destLat = destCoords[0];
         double destLng = destCoords[1];
 
@@ -255,15 +257,15 @@ public class NightOwlMathematicalRouter {
             plan.safety.add(item);
         }
 
-        // Add Mathematical Corridor Lighting & Kinematics Summary
+        // Offline corridor kinematics summary (honestly marked as pattern/mathematical estimate)
         NightPlanEngine.PlanItem corridorItem = new NightPlanEngine.PlanItem(
                 "safety",
                 "🛡️",
-                "Optimized Arterial Safe Corridor (94% Illumination)",
+                "Offline Spatial Corridor Estimate",
                 String.format(Locale.getDefault(),
-                        "Total distance: %.1f km • Est. travel time: %d min (Walk %.1f km/h, Transit %.1f km/h) • Avoids dark isolated links.",
-                        totalDistanceKm, totalMinutes, 4.5, 24.0),
-                NightPlanEngine.Confidence.KNOWN
+                        "Est. distance: %.1f km • Est. travel time: %d min (live street illumination and traffic feeds unavailable offline).",
+                        totalDistanceKm, totalMinutes),
+                NightPlanEngine.Confidence.PROBABLE
         );
         corridorItem.latitude = userLat;
         corridorItem.longitude = userLng;
@@ -273,10 +275,10 @@ public class NightOwlMathematicalRouter {
         NightPlanEngine.PlanItem fallbackItem = new NightPlanEngine.PlanItem(
                 "safety",
                 "🔄",
-                "Offline Contingency Protocol (No Data Link)",
-                "If primary transit bus is delayed >15 min, proceed to nearest illuminated petrol station or police chowki (" +
-                        (bestPolice != null ? bestPolice.name : "Local Chowki") + ") and activate Audio Escort.",
-                NightPlanEngine.Confidence.KNOWN
+                "Offline Contingency Guidance",
+                "Confirm nearest emergency anchor hours locally (" +
+                        (bestPolice != null ? bestPolice.name : "Police / Hospital") + ") and keep emergency SOS accessible.",
+                NightPlanEngine.Confidence.PROBABLE
         );
         fallbackItem.latitude = destLat;
         fallbackItem.longitude = destLng;
@@ -338,7 +340,7 @@ public class NightOwlMathematicalRouter {
 
     public static double[] resolveDestinationCoordinates(Context context, String dest, double userLat, double userLng, List<NightOwlRecord> records) {
         if (dest == null || dest.trim().isEmpty()) {
-            return new double[]{userLat + 0.015, userLng + 0.012};
+            return null;
         }
         String query = dest.toLowerCase(Locale.ROOT).trim();
 
@@ -461,8 +463,8 @@ public class NightOwlMathematicalRouter {
             }
         }
 
-        // 10. Fallback: estimate 3.5 km along northeast vector from user position
-        return new double[]{userLat + 0.022, userLng + 0.018};
+        // Do not invent synthetic destination coordinates when unresolved
+        return null;
     }
 
     /**

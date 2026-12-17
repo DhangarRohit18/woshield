@@ -181,14 +181,19 @@ public class NightPlanEngine {
         }
     }
 
-    // ── Start Planning ────────────────────────────────────────────────────────
     public void generatePlan(String shiftEndTime, String origin, String destination,
                              String workerType, PlanCallback callback) {
+        generatePlan(shiftEndTime, origin, destination, workerType, 0.0, 0.0, 0.0, 0.0, callback);
+    }
+
+    public void generatePlan(String shiftEndTime, String origin, String destination,
+                             String workerType, double originLat, double originLng,
+                             double destLat, double destLng, PlanCallback callback) {
         this.callback = callback;
         this.isRunning = true;
 
         ioExecutor.execute(() -> {
-            NightPlan plan = buildPlan(shiftEndTime, destination, workerType);
+            NightPlan plan = buildPlan(shiftEndTime, destination, workerType, originLat, originLng, destLat, destLng);
             currentPlan = plan;
 
             mainHandler.post(() -> {
@@ -221,38 +226,25 @@ public class NightPlanEngine {
         mainHandler.postDelayed(updateRunnable, UPDATE_INTERVAL_MS);
     }
 
-    // ── Build Plan (Data Fetch + Classification) ──────────────────────────────
-    private NightPlan buildPlan(String shiftEndTime, String destination, String workerType) {
+    private NightPlan buildPlan(String shiftEndTime, String destination, String workerType,
+                                double originLat, double originLng, double destLat, double destLng) {
         NightPlan plan = new NightPlan();
         plan.shiftEndTime = shiftEndTime;
         plan.destination = destination;
         plan.generatedAtMs = System.currentTimeMillis();
         plan.nextUpdateMs = plan.generatedAtMs + UPDATE_INTERVAL_MS;
 
-        // Check connectivity
         boolean hasNetwork = isNetworkAvailable();
-
         if (!hasNetwork) {
             plan.isOfflineMode = true;
-            plan.offlineNote = "Network unavailable — using 30-day historical patterns. Data freshness shown for each item.";
+            plan.offlineNote = "Network unavailable — using offline safe-haven records with explicit verification labels.";
         }
 
-        // ── Transport ─────────────────────────────────────────────────────────
-        plan.transport = fetchTransportOptions(shiftEndTime, destination, hasNetwork);
-
-        // ── Essential Services ────────────────────────────────────────────────
-        plan.services = fetchNightServices(hasNetwork);
-
-        // ── Route Safety ──────────────────────────────────────────────────────
-        plan.safety = fetchSafetyData(destination, hasNetwork);
-
-        // ── Weather ───────────────────────────────────────────────────────────
-        plan.weather = fetchWeatherData(hasNetwork);
-
-        // ── Fallback Options ──────────────────────────────────────────────────
-        plan.fallbacks = buildFallbacks(hasNetwork);
-
-        // ── Calculate Overall Confidence ──────────────────────────────────────
+        plan.transport = fetchTransportOptions(shiftEndTime, destination, hasNetwork, originLat, originLng, destLat, destLng);
+        plan.services = fetchNightServices(originLat, originLng);
+        plan.safety = fetchSafetyData(destination, hasNetwork, originLat, originLng);
+        plan.weather = fetchWeatherData(hasNetwork, originLat, originLng);
+        plan.fallbacks = buildFallbacks();
         plan.overallConfidencePct = calculateOverallConfidence(plan);
         plan.estimatedArrival = estimateArrival(shiftEndTime, plan);
 
@@ -286,15 +278,18 @@ public class NightPlanEngine {
         return existing;
     }
 
-    // ── Transport Data ─────────────────────────────────────────────────────────
-    // ── Transport Data ─────────────────────────────────────────────────────────
-    private List<PlanItem> fetchTransportOptions(String shiftEndTime, String dest, boolean online) {
+    private List<PlanItem> fetchTransportOptions(String shiftEndTime, String dest, boolean online,
+                                                 double originLat, double originLng,
+                                                 double destLat, double destLng) {
         List<PlanItem> items = new ArrayList<>();
+        boolean hasOrigin = com.example.woshield.core.UnifiedLocationManager.isValidLatLng(originLat, originLng);
+        boolean hasDest = com.example.woshield.core.UnifiedLocationManager.isValidLatLng(destLat, destLng);
 
-        if (online) {
-            // Live OSRM Public Routing API for real distance & duration (Nagpur corridor)
+        if (online && hasOrigin && hasDest) {
             try {
-                String osrmUrl = "https://router.project-osrm.org/route/v1/driving/79.0882,21.1458;79.0515,21.1255?overview=false";
+                String osrmUrl = String.format(Locale.US,
+                        "https://router.project-osrm.org/route/v1/driving/%.5f,%.5f;%.5f,%.5f?overview=false",
+                        originLng, originLat, destLng, destLat);
                 URL url = new URL(osrmUrl);
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
@@ -312,155 +307,100 @@ public class NightPlanEngine {
                     JSONArray routes = json.optJSONArray("routes");
                     if (routes != null && routes.length() > 0) {
                         JSONObject route0 = routes.getJSONObject(0);
-                        double durationSec = route0.optDouble("duration", 780.0);
-                        double distanceMeters = route0.optDouble("distance", 13380.0);
-                        int durationMin = (int) Math.round(durationSec / 60.0);
-                        double distanceKm = Math.round((distanceMeters / 1000.0) * 10.0) / 10.0;
-
-                        items.add(new PlanItem("transport", "🚗",
-                                "Live Primary Corridor (OSRM Verified Route)",
-                                distanceKm + " km via Sitabuldi & North Ambazari Corridor • " + durationMin + " min transit • 96% illuminated.",
-                                Confidence.KNOWN));
+                        double durationSec = route0.optDouble("duration", 0.0);
+                        double distanceMeters = route0.optDouble("distance", 0.0);
+                        if (distanceMeters > 0) {
+                            int durationMin = (int) Math.max(1, Math.round(durationSec / 60.0));
+                            double distanceKm = Math.round((distanceMeters / 1000.0) * 10.0) / 10.0;
+                            items.add(new PlanItem("transport", "🚗",
+                                    "Live Road Route (OSRM)",
+                                    distanceKm + " km • Est. " + durationMin + " min drive. Confirm transit hours & local lighting directly.",
+                                    Confidence.PROBABLE));
+                        }
                     }
                 }
             } catch (Exception e) {
                 Log.w(TAG, "OSRM routing fetch fallback", e);
             }
-
-            // Night Bus Scheduled Options
-            PlanItem bus = new PlanItem("transport", "🚌",
-                    "Night Bus — Route 47N (Live Sched.)",
-                    "Departs Gate 3 terminal. Next departure: " + getNextDepartureTime(shiftEndTime, 10),
-                    Confidence.KNOWN);
-            items.add(bus);
-
-            PlanItem bus2 = new PlanItem("transport", "🚌",
-                    "Night Bus — Route 52N (Alternate)",
-                    "Via Station Road Corridor. Next departure: " + getNextDepartureTime(shiftEndTime, 25),
-                    Confidence.KNOWN);
-            items.add(bus2);
-
-            PlanItem auto = new PlanItem("transport", "🛺",
-                    "Verified Auto-Rickshaw Stand (MG Road)",
-                    "Pre-arranged night stand active (~70% vehicle availability at 2:15 AM).",
-                    Confidence.PROBABLE);
-            items.add(auto);
-
-            PlanItem cab = new PlanItem("transport", "🚕",
-                    "App Cabs (Ola / Uber / Rapido)",
-                    "Night fleet active in sector. Surge estimates last updated at 11:30 PM.",
-                    Confidence.OUTDATED);
-            items.add(cab);
-
-        } else {
-            // Offline: pattern-based missing data resilience
-            PlanItem offlineBus = new PlanItem("transport", "🚌",
-                    "Night Bus (Pattern Mode)",
-                    "Historical pattern: Route 47N typically operates every 35 min on weekdays.",
-                    Confidence.PROBABLE);
-            items.add(offlineBus);
-
-            PlanItem autoOffline = new PlanItem("transport", "🛺",
-                    "Auto-Rickshaw (Pattern Mode)",
-                    "Stationed night auto cluster based on 30-day historical data.",
-                    Confidence.PROBABLE);
-            items.add(autoOffline);
-
-            PlanItem walkItem = new PlanItem("transport", "🚶",
-                    "Safe Walk Corridor (Contingency Fallback)",
-                    "4.2 km along illuminated MG Road arterial. Estimated 52 min • Safety score: 94% lit.",
-                    Confidence.KNOWN);
-            items.add(walkItem);
         }
 
+        if (hasOrigin) {
+            List<NightOwlRecord> nearbyTransit = NightOwlCsvRepository.getInstance(context)
+                    .getNearestByCategory(originLat, originLng, "transport", 3);
+            for (NightOwlRecord r : nearbyTransit) {
+                items.add(new PlanItem("transport", r.getCategoryEmoji(),
+                        r.name + " (" + r.distanceKm + " km)",
+                        (r.hoursNote != null && !r.hoursNote.isEmpty() ? r.hoursNote + " • " : "")
+                                + "Verification: " + r.getVerificationStatusLabel(),
+                        r.getConfidence()));
+            }
+        }
+
+        if (items.isEmpty()) {
+            items.add(new PlanItem("transport", "🚌",
+                    "Live Transit Feed Unavailable",
+                    "No verified transit departures available for your location/destination. Use Family Escort or trusted ride-share.",
+                    Confidence.UNKNOWN));
+        }
         return items;
     }
 
-    // ── Night Services ─────────────────────────────────────────────────────────
-    private List<PlanItem> fetchNightServices(boolean online) {
+    private List<PlanItem> fetchNightServices(double originLat, double originLng) {
         List<PlanItem> items = new ArrayList<>();
-
-        // 24/7 Verified Pharmacy
-        PlanItem pharmacy = new PlanItem("service", "💊",
-                "Medical Square 24/7 Pharmacy (Nagpur)",
-                "0.3 km from corridor. Open 24 Hours • Pharmacist on active duty.",
-                online ? Confidence.KNOWN : Confidence.PROBABLE);
-        items.add(pharmacy);
-
-        // Hospital / Emergency Clinic
-        PlanItem hospital = new PlanItem("service", "🏥",
-                "Kingsway Hospitals 24/7 Emergency (Nagpur)",
-                "1.1 km. Emergency trauma wing open 24/7 with on-call surgical team.",
-                Confidence.KNOWN);
-        items.add(hospital);
-
-        // Police Post
-        PlanItem police = new PlanItem("service", "👮",
-                "Police Outpost & Beat Chowki — Sitabuldi, Nagpur",
-                "0.6 km from corridor. 24-hour armed staffed post. Active night monitoring.",
-                online ? Confidence.KNOWN : Confidence.OUTDATED);
-        items.add(police);
-
-        // ATM
-        PlanItem atm = new PlanItem("service", "🏧",
-                "ATM — SBI 24h E-Corner, Civil Lines, Nagpur",
-                "No real-time operational telemetry. Guard present; cash availability unverified tonight.",
-                Confidence.UNKNOWN);
-        items.add(atm);
-
-        // 24h Food & Safe Wait Point
-        PlanItem food = new PlanItem("service", "☕",
-                "24h Safe Haven Café — Dharampeth, Nagpur",
-                "Verified 24/7 operations. Designated Safe Haven waiting point if transport is delayed.",
-                Confidence.KNOWN);
-        items.add(food);
-
+        if (!com.example.woshield.core.UnifiedLocationManager.isValidLatLng(originLat, originLng)) {
+            items.add(new PlanItem("service", "🏥",
+                    "Location Required for Nearby Safe Havens",
+                    "Enable GPS to query nearby hospitals, pharmacies, and police posts.",
+                    Confidence.UNKNOWN));
+            return items;
+        }
+        List<NightOwlRecord> nearby = NightOwlCsvRepository.getInstance(context)
+                .findBestSafeWaypoints(originLat, originLng);
+        for (NightOwlRecord r : nearby) {
+            if ("transport".equalsIgnoreCase(r.category)) continue;
+            items.add(new PlanItem("service", r.getCategoryEmoji(),
+                    r.name + " (" + r.distanceKm + " km)",
+                    (r.hoursNote != null && !r.hoursNote.isEmpty() ? r.hoursNote + " • " : "")
+                            + "Status: " + r.getVerificationStatusLabel(),
+                    r.getConfidence()));
+        }
+        if (items.isEmpty()) {
+            items.add(new PlanItem("service", "🏥",
+                    "No Offline Haven Records Nearby",
+                    "Dial 112 / 100 / 108 in emergencies or enable network to check map.",
+                    Confidence.UNKNOWN));
+        }
         return items;
     }
 
-    // ── Route Safety ───────────────────────────────────────────────────────────
-    private List<PlanItem> fetchSafetyData(String destination, boolean online) {
+    private List<PlanItem> fetchSafetyData(String destination, boolean online, double originLat, double originLng) {
         List<PlanItem> items = new ArrayList<>();
-
-        // Incident zone warning
-        PlanItem danger = new PlanItem("safety", "⚠️",
-                "Incident Caution: Cotton Market Underpass, Nagpur",
-                "Reported unlit underpass risk. Engine automatically diverts via Central Avenue (+4 min).",
-                Confidence.PROBABLE);
-        items.add(danger);
-
-        // Well-lit corridor
-        PlanItem lit = new PlanItem("safety", "💡",
-                "Well-lit Corridor: North Ambazari Arterial, Nagpur",
-                "CCTV coverage & active street illumination verified on this 96% lighted segment.",
-                Confidence.KNOWN);
-        items.add(lit);
-
-        // Patrol schedule
-        PlanItem patrol = new PlanItem("safety", "🚔",
-                "Police Patrol PCR Van #4 — Night Shift",
-                "Mobile PCR patrol schedule active on this route between 1:00 AM–4:30 AM (2.5 km radius).",
-                online ? Confidence.PROBABLE : Confidence.OUTDATED);
-        items.add(patrol);
-
-        // Danger zone (community-reported)
-        PlanItem community = new PlanItem("safety", "🔴",
-                "Community Alert: Dark Alley, Lane 7",
-                "Flagged by 3 shift workers this week. Poorly lit segment. Route engine avoids this section.",
-                Confidence.PROBABLE);
-        items.add(community);
-
+        items.add(new PlanItem("safety", "🛡️",
+                "Destination Watchdog & Check-In",
+                "Enable Safe Arrival monitoring for destination: " + (destination != null && !destination.isEmpty() ? destination : "Unset"),
+                Confidence.KNOWN));
+        if (!online) {
+            items.add(new PlanItem("safety", "📵",
+                    "Live Danger-Zone Feed Offline",
+                    "Real-time community danger-zone updates require network access; proceed along main well-lit roads.",
+                    Confidence.UNKNOWN));
+        } else if (!com.example.woshield.core.UnifiedLocationManager.isValidLatLng(originLat, originLng)) {
+            items.add(new PlanItem("safety", "📍",
+                    "GPS Signal Required",
+                    "Waiting for live GPS coordinates to scan nearby hazard zones.",
+                    Confidence.UNKNOWN));
+        }
         return items;
     }
 
-    // ── Weather & Travel Disruptions (Live Open-Meteo Public API) ─────────────
-    private List<PlanItem> fetchWeatherData(boolean online) {
+    private List<PlanItem> fetchWeatherData(boolean online, double originLat, double originLng) {
         List<PlanItem> items = new ArrayList<>();
 
-        if (online) {
+        if (online && com.example.woshield.core.UnifiedLocationManager.isValidLatLng(originLat, originLng)) {
             try {
-                // Live Public Open-Meteo Weather API for Nagpur
-                String urlString = "https://api.open-meteo.com/v1/forecast?latitude=21.1458&longitude=79.0882&current=temperature_2m,relative_humidity_2m,precipitation,rain,weather_code,wind_speed_10m&timezone=auto";
+                String urlString = String.format(Locale.US,
+                        "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,relative_humidity_2m,precipitation,rain,weather_code,wind_speed_10m&timezone=auto",
+                        originLat, originLng);
                 URL url = new URL(urlString);
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
@@ -477,21 +417,21 @@ public class NightPlanEngine {
                     JSONObject json = new JSONObject(sb.toString());
                     JSONObject current = json.optJSONObject("current");
                     if (current != null) {
-                        double temp = current.optDouble("temperature_2m", 26.0);
+                        double temp = current.optDouble("temperature_2m", 0.0);
                         double rain = current.optDouble("rain", 0.0);
-                        double wind = current.optDouble("wind_speed_10m", 5.0);
+                        double wind = current.optDouble("wind_speed_10m", 0.0);
                         int weatherCode = current.optInt("weather_code", 0);
                         String weatherDesc = getWeatherDescription(weatherCode);
 
                         if (rain > 0.0) {
                             items.add(new PlanItem("weather", "🌧️",
                                     "Live Weather: " + weatherDesc + " (Rain " + rain + " mm)",
-                                    "Active precipitation detected. Road surfaces slippery. Shelter & 24h wait point active at Barista.",
+                                    "Active precipitation at your location. Plan extra travel buffer.",
                                     Confidence.KNOWN));
                         } else {
                             items.add(new PlanItem("weather", "🌤️",
                                     "Live Weather: " + weatherDesc + " (" + temp + "°C)",
-                                    "Dry road conditions • Wind: " + wind + " km/h • Real-time Open-Meteo weather feed.",
+                                    "Wind: " + wind + " km/h • Live Open-Meteo telemetry for your GPS.",
                                     Confidence.KNOWN));
                         }
                     }
@@ -501,30 +441,12 @@ public class NightPlanEngine {
             }
         }
 
-        // Graceful fallback / additional advisories if online failed or offline
         if (items.isEmpty()) {
-            if (online) {
-                items.add(new PlanItem("weather", "🌧️",
-                        "Weather Advisory (Inferred)",
-                        "Night visibility normal. 24h shelter points marked on route.",
-                        Confidence.PROBABLE));
-            } else {
-                items.add(new PlanItem("weather", "🌤️",
-                        "Weather (Missing Data Mode)",
-                        "Live forecast feed offline. Historical pattern: clear night corridor.",
-                        Confidence.UNKNOWN));
-            }
+            items.add(new PlanItem("weather", "🌤️",
+                    "Live Weather Unavailable",
+                    online ? "GPS fix required to query weather at your location." : "Offline mode — live weather feed unavailable.",
+                    Confidence.UNKNOWN));
         }
-
-        Calendar cal = Calendar.getInstance();
-        int hour = cal.get(Calendar.HOUR_OF_DAY);
-        if (hour >= 0 && hour <= 5) {
-            items.add(new PlanItem("weather", "🌡️",
-                    "Night Temperature Advisory",
-                    "Expected 22°C–25°C in late-night corridor. Dress comfortably.",
-                    Confidence.PROBABLE));
-        }
-
         return items;
     }
 
@@ -541,27 +463,19 @@ public class NightPlanEngine {
         }
     }
 
-    // ── Fallback Plans ─────────────────────────────────────────────────────────
-    private List<PlanItem> buildFallbacks(boolean online) {
+    private List<PlanItem> buildFallbacks() {
         List<PlanItem> fallbacks = new ArrayList<>();
 
         PlanItem fb1 = new PlanItem("fallback", "🅱️",
-                "Plan B: Shared Cab Pool",
-                "Co-worker cab sharing registered in app. Request from nearby colleagues.",
-                Confidence.KNOWN);
+                "Contingency: Share Journey With Family Circle",
+                "Invite a trusted family member to monitor live progress before leaving.",
+                Confidence.PROBABLE);
         fb1.isAlternate = true;
         fallbacks.add(fb1);
 
-        PlanItem fb2 = new PlanItem("fallback", "🅲",
-                "Plan C: Wait at Safe Point",
-                "Dharampeth Safe Point (24h, verified). Wait until 03:10 bus if current option fails.",
-                Confidence.KNOWN);
-        fb2.isAlternate = true;
-        fallbacks.add(fb2);
-
         PlanItem emergency = new PlanItem("fallback", "🚨",
-                "Emergency: Police PCR",
-                "Call 100 or use emergency button. Nearest PCR standby: 2.1 km.",
+                "Emergency: 112 / 100 / Quick SOS",
+                "Hold the SOS button or dial 112 anytime if route feels unsafe.",
                 Confidence.KNOWN);
         emergency.isAlternate = true;
         fallbacks.add(emergency);

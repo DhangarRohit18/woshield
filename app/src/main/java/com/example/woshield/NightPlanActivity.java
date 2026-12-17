@@ -19,6 +19,7 @@ import android.app.PendingIntent;
 import android.app.TimePickerDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -30,17 +31,16 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.preference.PreferenceManager;
 import android.util.Log;
 import android.view.Gravity;
-import android.view.View;
-import android.widget.LinearLayout;
-import android.util.Log;
 import android.view.View;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -88,17 +88,17 @@ public class NightPlanActivity extends AppCompatActivity {
     private static final String TAG = "NightPlanActivity";
     private static final int PERMISSION_REQUEST = 300;
 
-    // Real-Time Location Tracking
+    // Real-Time Location Tracking (requires permission-granted GPS)
     private FusedLocationProviderClient fusedLocationClient;
     private LocationCallback locationCallback;
-    private double currentUserLat = 21.14580; // Initial default Nagpur corridor (Zero Mile / Sitabuldi)
-    private double currentUserLng = 79.08820;
+    private double currentUserLat = 0.0;
+    private double currentUserLng = 0.0;
     private boolean hasGpsFix = false;
 
-    // Verified Destination Safe Haven (Gayatri Nagar / IT Park corridor Hub in Nagpur)
-    private double destLat = 21.12550;
-    private double destLng = 79.05150;
-    private String destName = "Gayatri Nagar, Nagpur";
+    // User-selected Destination
+    private double destLat = 0.0;
+    private double destLng = 0.0;
+    private String destName = "";
 
     // Data Repositories
     private NightOwlCsvRepository csvRepo;
@@ -318,29 +318,47 @@ public class NightPlanActivity extends AppCompatActivity {
             btnGeneratePlan.setOnClickListener(v -> planSafeNightRoute());
         }
 
-        // 1-Tap Quick Presets
+        // 1-Tap Profile Presets (prefills traveller context without faking user destination)
         if (presetNurse != null) {
             presetNurse.setOnClickListener(v -> {
-                if (etShiftEnd != null) etShiftEnd.setText("02:15 AM");
-                if (etDestination != null) etDestination.setText("Gayatri Nagar, Nagpur");
+                if (etShiftEnd != null && etShiftEnd.getText().toString().trim().isEmpty()) {
+                    etShiftEnd.setText("02:15 AM");
+                }
                 if (etWorkerType != null) etWorkerType.setText("ICU Nurse (Healthcare)");
-                planSafeNightRoute();
+                if (etDestination != null && etDestination.getText().toString().trim().isEmpty()) {
+                    etDestination.requestFocus();
+                    Toast.makeText(this, "Enter your destination or coordinates to plan a route", Toast.LENGTH_SHORT).show();
+                } else {
+                    planSafeNightRoute();
+                }
             });
         }
         if (presetBpo != null) {
             presetBpo.setOnClickListener(v -> {
-                if (etShiftEnd != null) etShiftEnd.setText("03:30 AM");
-                if (etDestination != null) etDestination.setText("Hinjewadi Phase 2, Pune");
+                if (etShiftEnd != null && etShiftEnd.getText().toString().trim().isEmpty()) {
+                    etShiftEnd.setText("03:30 AM");
+                }
                 if (etWorkerType != null) etWorkerType.setText("Daily Commuter / Tech");
-                planSafeNightRoute();
+                if (etDestination != null && etDestination.getText().toString().trim().isEmpty()) {
+                    etDestination.requestFocus();
+                    Toast.makeText(this, "Enter your destination or coordinates to plan a route", Toast.LENGTH_SHORT).show();
+                } else {
+                    planSafeNightRoute();
+                }
             });
         }
         if (presetSecurity != null) {
             presetSecurity.setOnClickListener(v -> {
-                if (etShiftEnd != null) etShiftEnd.setText("05:00 AM");
-                if (etDestination != null) etDestination.setText("Ambazari Lake Garden, Nagpur");
+                if (etShiftEnd != null && etShiftEnd.getText().toString().trim().isEmpty()) {
+                    etShiftEnd.setText("05:00 AM");
+                }
                 if (etWorkerType != null) etWorkerType.setText("Night Security Officer");
-                planSafeNightRoute();
+                if (etDestination != null && etDestination.getText().toString().trim().isEmpty()) {
+                    etDestination.requestFocus();
+                    Toast.makeText(this, "Enter your destination or coordinates to plan a route", Toast.LENGTH_SHORT).show();
+                } else {
+                    planSafeNightRoute();
+                }
             });
         }
 
@@ -382,13 +400,26 @@ public class NightPlanActivity extends AppCompatActivity {
      * and generates the Turn-by-Turn Road Map Stepper after a 2-second thinking progression.
      */
     private void planSafeNightRoute() {
-        String shiftTime = etShiftEnd != null ? etShiftEnd.getText().toString().trim() : "02:15 AM";
-        if (shiftTime.isEmpty()) shiftTime = "02:15 AM";
+        String shiftTime = etShiftEnd != null ? etShiftEnd.getText().toString().trim() : "";
+        if (shiftTime.isEmpty()) shiftTime = "Now";
 
-        String destInput = etDestination != null ? etDestination.getText().toString().trim() : "Gayatri Nagar, Nagpur";
-        if (destInput.isEmpty()) destInput = "Gayatri Nagar, Nagpur";
+        String destInput = etDestination != null ? etDestination.getText().toString().trim() : "";
+        if (destInput.isEmpty()) {
+            if (etDestination != null) {
+                etDestination.setError("Enter a destination address or 'lat, lon'");
+                etDestination.requestFocus();
+            }
+            Toast.makeText(this, "Please select or enter a destination first", Toast.LENGTH_SHORT).show();
+            return;
+        }
 
-        String role = etWorkerType != null ? etWorkerType.getText().toString().trim() : "ICU Nurse (Healthcare)";
+        if (!hasGpsFix || !com.example.woshield.core.UnifiedLocationManager.isValidLatLng(currentUserLat, currentUserLng)) {
+            Toast.makeText(this, "Waiting for permission-granted GPS fix before computing route...", Toast.LENGTH_LONG).show();
+            requestPermissions();
+            return;
+        }
+
+        String role = etWorkerType != null ? etWorkerType.getText().toString().trim() : "Commuter";
 
         final String finalShiftTime = shiftTime;
         final String finalDest = destInput;
@@ -398,94 +429,65 @@ public class NightPlanActivity extends AppCompatActivity {
             btnGeneratePlan.setEnabled(false);
         }
 
-        // Show thinking animation card
         if (layoutAgentThinking != null) {
             layoutAgentThinking.setVisibility(View.VISIBLE);
         }
         if (tvThinkingStep != null) {
-            tvThinkingStep.setText("🧠 Initializing safe corridor algorithm & spatial hazard avoidance...");
+            tvThinkingStep.setText("Resolving destination coordinates and nearby safety records...");
         }
 
-        // Progression stages across 2000 ms (2 seconds)
-        mainHandler.postDelayed(() -> {
-            if (tvThinkingStep != null) {
-                tvThinkingStep.setText("⚡ Groq AI Safety Engine predicting optimal illuminated path for " + finalRole + "...");
-            }
-        }, 700);
-
-        mainHandler.postDelayed(() -> {
-            if (tvThinkingStep != null) {
-                tvThinkingStep.setText("🗺️ Synthesizing turn-by-turn road map instructions & 24/7 havens...");
-            }
-        }, 1400);
-
         Executors.newSingleThreadExecutor().execute(() -> {
-            double resolvedLat = 0.0;
-            double resolvedLng = 0.0;
-            String resolvedName = finalDest;
-
-            // 1. Resolve address via Multi-Tier Engine (Nominatim OpenStreetMap -> Android Geocoder -> City Landmark Dictionary -> Semantic CSV)
             double[] resolvedCoords = NightOwlMathematicalRouter.resolveDestinationCoordinates(
                     NightPlanActivity.this, finalDest, currentUserLat, currentUserLng, csvRepo != null ? csvRepo.getAllRecords() : null
             );
-            if (resolvedCoords != null && resolvedCoords[0] != 0.0 && resolvedCoords[1] != 0.0) {
-                resolvedLat = resolvedCoords[0];
-                resolvedLng = resolvedCoords[1];
+
+            if (resolvedCoords == null
+                    || !com.example.woshield.core.UnifiedLocationManager.isValidLatLng(resolvedCoords[0], resolvedCoords[1])) {
+                mainHandler.post(() -> {
+                    if (layoutAgentThinking != null) layoutAgentThinking.setVisibility(View.GONE);
+                    if (btnGeneratePlan != null) btnGeneratePlan.setEnabled(true);
+                    Toast.makeText(NightPlanActivity.this,
+                            "Unable to resolve destination '" + finalDest + "'. Check spelling, internet access, or enter coordinates (lat, lng).",
+                            Toast.LENGTH_LONG).show();
+                });
+                return;
             }
 
-            // Fallback safety check
-            if (resolvedLat == 0.0 || resolvedLng == 0.0) {
-                resolvedLat = currentUserLat + 0.018;
-                resolvedLng = currentUserLng + 0.014;
-            }
+            destLat = resolvedCoords[0];
+            destLng = resolvedCoords[1];
+            destName = finalDest;
 
-            destLat = resolvedLat;
-            destLng = resolvedLng;
-            destName = resolvedName;
+            NightOwlMathematicalRouter.MathematicalRouteResult mathResult =
+                    NightOwlMathematicalRouter.computeOptimalRoute(
+                            NightPlanActivity.this, finalShiftTime, destName, finalRole, currentUserLat, currentUserLng);
 
-            // 2. Origin-Destination City Alignment:
-            // If the user entered an address in a different city than currentUserLat/currentUserLng
-            // (e.g. Pune destination while phone GPS is at Nagpur default or > 35 km away),
-            // automatically shift the workplace departure point into the SAME city corridor (~3.2 km away)
-            // so a genuine, localized route is drawn through the destination city!
-            double distToDest = calculateDistanceKm(currentUserLat, currentUserLng, destLat, destLng);
-            if (distToDest > 35.0) {
-                currentUserLat = destLat + 0.022;
-                currentUserLng = destLng - 0.018;
-            }
-
-            // Compute localized distance and ETA
             double distKm = calculateDistanceKm(currentUserLat, currentUserLng, destLat, destLng);
-            if (distKm < 0.2) distKm = 0.8;
-            int etaMinutes = (int) Math.max(5, Math.round(distKm * 6.5));
+            int etaMinutes = mathResult != null ? mathResult.totalDurationMinutes
+                    : (int) Math.max(5, Math.round(Math.max(distKm, 0.3) * 6.5));
+            int honestyConfidence = mathResult != null && mathResult.plan != null ? mathResult.plan.overallConfidencePct : 50;
 
             final double finalDistKm = distKm;
             final int finalEtaMins = etaMinutes;
+            final int finalConfidence = honestyConfidence;
 
-            // Exactly at 2 seconds (2000 ms), reveal the map and road map!
-            mainHandler.postDelayed(() -> {
+            mainHandler.post(() -> {
                 isRouteGenerated = true;
 
-                if (layoutAgentThinking != null) {
-                    layoutAgentThinking.setVisibility(View.GONE);
-                }
-                if (btnGeneratePlan != null) {
-                    btnGeneratePlan.setEnabled(true);
-                }
+                if (layoutAgentThinking != null) layoutAgentThinking.setVisibility(View.GONE);
+                if (btnGeneratePlan != null) btnGeneratePlan.setEnabled(true);
 
-                // Reveal all post-planning sections
                 if (cardLeafletMap != null) cardLeafletMap.setVisibility(View.VISIBLE);
                 if (cardPlanContainer != null) cardPlanContainer.setVisibility(View.VISIBLE);
                 if (layoutSafeHavensSection != null) layoutSafeHavensSection.setVisibility(View.VISIBLE);
                 if (cardTelemetrySection != null) cardTelemetrySection.setVisibility(View.VISIBLE);
                 if (cardRoadMapContainer != null) cardRoadMapContainer.setVisibility(View.VISIBLE);
 
-                // Update HUD texts
                 if (tvPlanStatus != null) {
-                    tvPlanStatus.setText("Safe Corridor to " + destName);
+                    tvPlanStatus.setText("Planned Route to " + destName);
                 }
                 if (tvPlanDescription != null) {
-                    tvPlanDescription.setText("Illuminated arterial corridor to " + destName + " avoiding dark pockets & unlit cuts.");
+                    tvPlanDescription.setText("Route calculated from your live GPS to " + destName
+                            + ". Nearby offline records carry explicit verification labels — confirm operating hours before relying on unverified stops.");
                 }
                 if (tvResolvedAddressMapLink != null) {
                     tvResolvedAddressMapLink.setText(String.format(Locale.US, "📍 %s (%.4f°N, %.4f°E) • Tap to navigate",
@@ -498,18 +500,17 @@ public class NightPlanActivity extends AppCompatActivity {
                     tvEstimatedArrival.setText(finalEtaMins + " MINS");
                 }
                 if (tvConfidencePct != null) {
-                    tvConfidencePct.setText("99.4%");
+                    tvConfidencePct.setText(finalConfidence + "%");
                 }
 
-                // Query Groq AI Safety Service for dynamic route inference
-                String groqQuery = String.format(Locale.US, "Safe night route advice for %s shift ending at %s traveling to %s",
+                String groqQuery = String.format(Locale.US, "Safe route advice for %s departing at %s traveling to %s",
                         finalRole, finalShiftTime, destName);
                 GroqSafetyService.getSingleQueryResponse(groqQuery, new GroqSafetyService.SafetyChatCallback() {
                     @Override
                     public void onResponse(String response) {
                         runOnUiThread(() -> {
                             if (tvAiProviderBadge != null) {
-                                tvAiProviderBadge.setText("GROQ AI: OPTIMAL ROUTE");
+                                tvAiProviderBadge.setText("SAFETY GUIDANCE (AI ADVISOR)");
                             }
                             if (tvPlanDescription != null && response != null && !response.isEmpty()) {
                                 String cleanResp = response.replace("\n", " ").trim();
@@ -523,13 +524,12 @@ public class NightPlanActivity extends AppCompatActivity {
                     public void onError(String error) {
                         runOnUiThread(() -> {
                             if (tvAiProviderBadge != null) {
-                                tvAiProviderBadge.setText("AI INFERENCE: 99.2% SAFE");
+                                tvAiProviderBadge.setText("OFFLINE MATHEMATICAL ESTIMATE");
                             }
                         });
                     }
                 });
 
-                // Stream updated route to Leaflet map!
                 if (webViewLeafletMap != null) {
                     String js = String.format(Locale.US,
                             "if (window.updateNightRoute) { window.updateNightRoute(%f, %f, %f, %f, '%s', '%s', '%s'); } if (window.invalidateMap) { window.invalidateMap(); }",
@@ -538,49 +538,44 @@ public class NightPlanActivity extends AppCompatActivity {
                     webViewLeafletMap.evaluateJavascript(js, null);
                 }
 
-                // Generate authentic, clear Turn-by-Turn Road Map Stepper
                 generateRoadMapSteps(finalShiftTime, destName, finalDistKm, finalEtaMins);
 
-                // Smooth scroll down to map card
                 if (scrollNightPlan != null && cardLeafletMap != null) {
                     scrollNightPlan.post(() -> scrollNightPlan.smoothScrollTo(0, cardLeafletMap.getTop() - 20));
                 }
 
-                Toast.makeText(NightPlanActivity.this, "Safe route drawn to " + destName + " 🌙", Toast.LENGTH_SHORT).show();
-            }, 2000);
+                Toast.makeText(NightPlanActivity.this, "Route generated to " + destName, Toast.LENGTH_SHORT).show();
+            });
         });
     }
 
-    /**
-     * Generates an authentic, turn-by-turn road map stepper with clear, realistic safe navigation instructions.
-     */
     private void generateRoadMapSteps(String shiftTime, String homeDestination, double distKm, int etaMinutes) {
         roadMapSteps.clear();
 
         String arrivalTime = calculateArrivalTimeString(shiftTime, etaMinutes);
         String cleanDestArea = homeDestination.contains(",") ? homeDestination.split(",")[0].trim() : homeDestination.trim();
 
-        // Resolve nearest real pharmacy/hospital haven from local seed records
-        String nearbyHavenName = "Apollo 24/7 Medical Store & Refuge";
+        NightOwlRecord nearestSafeStop = null;
         if (csvRepo != null) {
             List<NightOwlRecord> recs = csvRepo.getNearestRecords(currentUserLat, currentUserLng, 10);
             if (recs != null) {
                 for (NightOwlRecord r : recs) {
-                    if (r.name != null && ("pharmacy".equalsIgnoreCase(r.category) || r.name.toLowerCase().contains("chemist") || r.name.toLowerCase().contains("medical"))) {
-                        nearbyHavenName = r.name;
+                    if ("pharmacy".equalsIgnoreCase(r.category)
+                            || "hospital".equalsIgnoreCase(r.category)
+                            || "public_facility".equalsIgnoreCase(r.category)) {
+                        nearestSafeStop = r;
                         break;
                     }
                 }
             }
         }
 
-        // Step 1: Workplace Departure Point
         RoadMapStep step1 = new RoadMapStep(
                 "DEPARTURE • " + shiftTime,
                 "0.0 KM • 0 MIN",
-                "Workplace Exit onto Primary Avenue",
-                "Depart shift facility via the main illuminated gate. Proceed immediately onto the active multi-lane carriageway. Avoid taking dark alleyways or rear unlit cuts.",
-                "🟢 LIVE GPS ACTIVE",
+                "Origin (Permission-Granted GPS)",
+                "Starting from your current live GPS coordinates. Keep to main well-lit roads where possible.",
+                "🟢 LIVE GPS FIX",
                 "🟢",
                 currentUserLat, currentUserLng,
                 R.color.safe_green, R.color.status_safe_bg, R.color.safe_green
@@ -588,79 +583,53 @@ public class NightPlanActivity extends AppCompatActivity {
         step1.isFirst = true;
         roadMapSteps.add(step1);
 
-        // Step 2: Main Arterial Illuminated Corridor
-        double midLat1 = currentUserLat + (destLat - currentUserLat) * 0.30;
-        double midLng1 = currentUserLng + (destLng - currentUserLng) * 0.30;
+        double midLat1 = currentUserLat + (destLat - currentUserLat) * 0.35;
+        double midLng1 = currentUserLng + (destLng - currentUserLng) * 0.35;
         RoadMapStep step2 = new RoadMapStep(
-                "STAGE 1 • MAIN ARTERIAL ROAD",
-                String.format(Locale.US, "+%.1f KM • %d MINS", distKm * 0.30, Math.max(3, Math.round(etaMinutes * 0.28))),
-                "Central Well-Lit Arterial Boulevard",
-                "Continue along the wide arterial corridor. This section features continuous high-mast streetlights, live public transit buses, and municipal CCTV camera mesh.",
-                "💡 100% ILLUMINATED",
+                "STAGE 1 • MAIN CORRIDOR",
+                String.format(Locale.US, "+%.1f KM • %d MINS", distKm * 0.35, Math.max(2, Math.round(etaMinutes * 0.35))),
+                "Primary Arterial Segment",
+                "Streetlight/CCTV live data is not verified automatically; prefer busy main roads and avoid isolated shortcuts.",
+                "⚠️ PROBABLE • UNVERIFIED LIGHTING",
                 "⬆️",
                 midLat1, midLng1,
-                R.color.safe_green, R.color.status_safe_bg, R.color.safe_green
+                R.color.status_warning, R.color.status_warning_bg, R.color.status_warning
         );
         roadMapSteps.add(step2);
 
-        // Step 3: Verified 24/7 Safe Haven on Route
-        double havenLat = currentUserLat + (destLat - currentUserLat) * 0.55;
-        double havenLng = currentUserLng + (destLng - currentUserLng) * 0.55;
-        RoadMapStep step3 = new RoadMapStep(
-                "STAGE 2 • 24/7 SAFE REFUGE POINT",
-                String.format(Locale.US, "+%.1f KM • %d MINS", distKm * 0.55, Math.max(6, Math.round(etaMinutes * 0.55))),
-                nearbyHavenName,
-                "Verified 24/7 active refuge along your route with on-duty personnel, bright illumination, and direct emergency telephone links in case of need.",
-                "🛡️ 24/7 ACTIVE REFUGE",
-                "💊",
-                havenLat, havenLng,
-                R.color.night_cyan, R.color.night_cyan_dim, R.color.safe_green
-        );
-        roadMapSteps.add(step3);
+        if (nearestSafeStop != null) {
+            boolean isVerifiedStop = nearestSafeStop.isVerified();
+            RoadMapStep step3 = new RoadMapStep(
+                    "STAGE 2 • NEARBY SUPPORT POINT",
+                    String.format(Locale.US, "%.1f KM • %s", nearestSafeStop.distanceKm, nearestSafeStop.getVerificationStatusLabel()),
+                    nearestSafeStop.name != null ? nearestSafeStop.name : "Nearby Safe Stop",
+                    (nearestSafeStop.hoursNote != null && !nearestSafeStop.hoursNote.isEmpty()
+                            ? nearestSafeStop.hoursNote
+                            : "Verify hours directly before stopping.")
+                            + (nearestSafeStop.coordinateNote != null && !nearestSafeStop.coordinateNote.isEmpty()
+                            ? " • " + nearestSafeStop.coordinateNote : ""),
+                    isVerifiedStop ? "✓ VERIFIED" : "? UNVERIFIED — VERIFY HOURS",
+                    nearestSafeStop.getCategoryEmoji(),
+                    nearestSafeStop.latitude, nearestSafeStop.longitude,
+                    isVerifiedStop ? R.color.safe_green : R.color.confidence_unknown,
+                    isVerifiedStop ? R.color.status_safe_bg : R.color.confidence_unknown_bg,
+                    isVerifiedStop ? R.color.safe_green : R.color.confidence_unknown
+            );
+            roadMapSteps.add(step3);
+        }
 
-        // Step 4: Hazard Avoidance Waypoint
-        double avoidLat = currentUserLat + (destLat - currentUserLat) * 0.75;
-        double avoidLng = currentUserLng + (destLng - currentUserLng) * 0.75;
-        RoadMapStep step4 = new RoadMapStep(
-                "STAGE 3 • HAZARD DIVERSION MANEUVER",
-                String.format(Locale.US, "+%.1f KM • %d MINS", distKm * 0.75, Math.max(9, Math.round(etaMinutes * 0.75))),
-                "Arterial Bypass of Dark Underpass / Freight Cut",
-                "SafeVaani routing keeps you strictly on the open arterial road. Do NOT enter isolated railway underpasses or unlit service lanes. Route stays in high-visibility traffic.",
-                "⚠️ HAZARD CIRCLE BYPASSED",
-                "⚠️",
-                avoidLat, avoidLng,
-                R.color.primary_orange, R.color.status_emergency_bg, R.color.safe_green
-        );
-        roadMapSteps.add(step4);
-
-        // Step 5: Neighborhood Safe Access & Police Beat
-        double policeLat = currentUserLat + (destLat - currentUserLat) * 0.88;
-        double policeLng = currentUserLng + (destLng - currentUserLng) * 0.88;
-        RoadMapStep step5 = new RoadMapStep(
-                "STAGE 4 • " + cleanDestArea.toUpperCase(Locale.US) + " SECTOR ENTRY",
-                String.format(Locale.US, "+%.1f KM • %d MINS", distKm * 0.88, Math.max(12, Math.round(etaMinutes * 0.88))),
-                cleanDestArea + " Residential Access Avenue",
-                "Turn onto the well-lit residential access avenue leading into " + cleanDestArea + ". Local police PCR patrol beat active in this sector. Keep your phone accessible in your hand.",
-                "🏘️ SAFE RESIDENTIAL ENTRY",
-                "🛡️",
-                policeLat, policeLng,
-                R.color.night_cyan, R.color.night_cyan_dim, R.color.safe_green
-        );
-        roadMapSteps.add(step5);
-
-        // Step 6: Safe Arrival at Home
-        RoadMapStep step6 = new RoadMapStep(
-                "FINAL • SAFE ARRIVAL (" + arrivalTime + ")",
+        RoadMapStep stepFinal = new RoadMapStep(
+                "FINAL • EXPECTED ARRIVAL (" + arrivalTime + ")",
                 String.format(Locale.US, "TOTAL %.1f KM • %d MINS", distKm, etaMinutes),
-                homeDestination,
-                "Safely reached your home destination. Tap 'Confirm Safe Check-In' on the dashboard to automatically inform your family guardians that you have arrived safely.",
-                "🏁 SAFE HOME ARRIVAL",
+                cleanDestArea + " Destination",
+                "Arriving at " + homeDestination + ". Tap 'Confirm Safe Arrival' to complete check-in and stop escalation timers.",
+                "🏁 DESTINATION",
                 "🏁",
                 destLat, destLng,
-                R.color.primary_orange, R.color.light_lavender, R.color.safe_green
+                R.color.royal_violet, R.color.light_lavender, R.color.safe_green
         );
-        step6.isLast = true;
-        roadMapSteps.add(step6);
+        stepFinal.isLast = true;
+        roadMapSteps.add(stepFinal);
 
         if (roadMapAdapter != null) {
             roadMapAdapter.updateSteps(roadMapSteps);
@@ -683,32 +652,7 @@ public class NightPlanActivity extends AppCompatActivity {
 
     private void setupBottomNav() {
         if (bottomNav == null) return;
-        bottomNav.setSelectedItemId(R.id.nav_journey);
-        bottomNav.setOnItemSelectedListener(item -> {
-            int id = item.getItemId();
-            if (id == R.id.nav_journey) return true;
-            if (id == R.id.nav_home) {
-                startActivity(new Intent(this, HomePage.class));
-                finish();
-                return true;
-            }
-            if (id == R.id.nav_circle) {
-                startActivity(new Intent(this, FamilyDashboardActivity.class));
-                finish();
-                return true;
-            }
-            if (id == R.id.nav_community) {
-                startActivity(new Intent(this, Nearby_Safe.class));
-                finish();
-                return true;
-            }
-            if (id == R.id.nav_profile) {
-                startActivity(new Intent(this, ProfileActivity.class));
-                finish();
-                return true;
-            }
-            return false;
-        });
+        com.example.woshield.ui.components.BottomNavController.bind(this, bottomNav, R.id.nav_journey);
     }
 
     // ── Continuous GPS Location Updates ─────────────────────────────────────────
@@ -759,26 +703,26 @@ public class NightPlanActivity extends AppCompatActivity {
     }
 
     private void onRealLocationReceived(double lat, double lng) {
-        // Only accept GPS override for origin if not generated yet, or if within same city (<= 35 km)
-        double distGpsToDest = calculateDistanceKm(lat, lng, destLat, destLng);
-        if (!isRouteGenerated || distGpsToDest <= 35.0) {
-            currentUserLat = lat;
-            currentUserLng = lng;
+        if (!com.example.woshield.core.UnifiedLocationManager.isValidLatLng(lat, lng)) {
+            return;
         }
+        currentUserLat = lat;
+        currentUserLng = lng;
+        hasGpsFix = true;
 
         sendCoordinatesToMap(currentUserLat, currentUserLng);
+        syncLocalSeedSafeHavens();
 
         if (tvMapGpsStatus != null) {
             tvMapGpsStatus.setText(String.format(Locale.US, "🛰️ GPS: %.4f°N, %.4f°E", currentUserLat, currentUserLng));
         }
         if (tvEngineStatus != null) {
-            tvEngineStatus.setText("LIVE LEAFLET RADAR • GPS CONNECTED");
+            tvEngineStatus.setText("LIVE GPS ACTIVE");
         }
         if (viewEngineIndicator != null) {
             viewEngineIndicator.setBackgroundResource(R.color.confidence_known);
         }
 
-        // Execute Real-Time AI Safety Inference Model
         NightSafetyAiModel.SafetyInferenceResult aiResult =
                 NightSafetyAiModel.evaluateSafety(currentUserLat, currentUserLng, 0, activeHazards, activeHavens);
 
@@ -792,10 +736,9 @@ public class NightPlanActivity extends AppCompatActivity {
             tvPlanDescription.setText(aiResult.aiRecommendation + "\n" + aiResult.aiExplanation);
         }
         if (tvAiProviderBadge != null) {
-            tvAiProviderBadge.setText("AI INFERENCE: " + String.format(Locale.US, "%.0f%% SAFE • %s", aiResult.safetyIndex, aiResult.weatherDesc));
+            tvAiProviderBadge.setText("SAFETY SCORE: " + String.format(Locale.US, "%.0f%% • %s", aiResult.safetyIndex, aiResult.weatherDesc));
         }
 
-        // Stream AI Safety Result to Leaflet Map
         if (webViewLeafletMap != null) {
             String safeRec = aiResult.aiRecommendation.replace("'", "\\'");
             String safeExp = aiResult.aiExplanation.replace("'", "\\'");
@@ -805,21 +748,19 @@ public class NightPlanActivity extends AppCompatActivity {
             webViewLeafletMap.evaluateJavascript(js, null);
         }
 
-        // Calculate real distance & ETA without overriding user destination
-        double distKm = calculateDistanceKm(currentUserLat, currentUserLng, destLat, destLng);
-        if (distKm < 0.2) distKm = 0.5;
-        int etaMinutes = (int) Math.max(5, Math.round(distKm * 6.5));
-
-        if (tvPlanDistance != null) {
-            tvPlanDistance.setText(String.format(Locale.US, "%.1f KM", distKm));
-        }
-        if (tvEstimatedArrival != null) {
-            tvEstimatedArrival.setText(etaMinutes + " MINS");
-        }
-
-        if (isRouteGenerated && roadMapSteps.isEmpty()) {
-            String shiftTime = etShiftEnd != null ? etShiftEnd.getText().toString().trim() : "02:15 AM";
-            generateRoadMapSteps(shiftTime, destName, distKm, etaMinutes);
+        if (com.example.woshield.core.UnifiedLocationManager.isValidLatLng(destLat, destLng)) {
+            double distKm = calculateDistanceKm(currentUserLat, currentUserLng, destLat, destLng);
+            int etaMinutes = (int) Math.max(2, Math.round(Math.max(distKm, 0.2) * 6.5));
+            if (tvPlanDistance != null) {
+                tvPlanDistance.setText(String.format(Locale.US, "%.1f KM", distKm));
+            }
+            if (tvEstimatedArrival != null) {
+                tvEstimatedArrival.setText(etaMinutes + " MINS");
+            }
+            if (isRouteGenerated && roadMapSteps.isEmpty()) {
+                String shiftTime = etShiftEnd != null ? etShiftEnd.getText().toString().trim() : "Now";
+                generateRoadMapSteps(shiftTime, destName, distKm, etaMinutes);
+            }
         }
     }
 
@@ -869,8 +810,10 @@ public class NightPlanActivity extends AppCompatActivity {
                         webViewLeafletMap.evaluateJavascript(js, null);
                     }
 
-                    // Recalculate AI model with real hazards loaded
-                    onRealLocationReceived(currentUserLat, currentUserLng);
+                    // Recalculate AI model only if a real GPS fix is available
+                    if (hasGpsFix) {
+                        onRealLocationReceived(currentUserLat, currentUserLng);
+                    }
                 } catch (Exception e) {
                     Log.e(TAG, "Failed parsing Firebase danger zones", e);
                 }
@@ -882,10 +825,12 @@ public class NightPlanActivity extends AppCompatActivity {
     }
 
     /**
-     * Synchronizes local verified safe haven records (Police, Hospitals, 24/7 Chemists, Transit Hubs)
-     * with the Leaflet map so they are rendered as real-map teardrop pins with clear indications.
+     * Synchronizes local CSV safe-haven records with explicit verification labels.
      */
     private void syncLocalSeedSafeHavens() {
+        if (!hasGpsFix || !com.example.woshield.core.UnifiedLocationManager.isValidLatLng(currentUserLat, currentUserLng)) {
+            return;
+        }
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
                 if (csvRepo == null) return;
@@ -894,7 +839,7 @@ public class NightPlanActivity extends AppCompatActivity {
 
                 JSONArray havenArray = new JSONArray();
                 for (NightOwlRecord r : nearbySafe) {
-                    if (r.latitude == 0.0 || r.longitude == 0.0) continue;
+                    if (!com.example.woshield.core.UnifiedLocationManager.isValidLatLng(r.latitude, r.longitude)) continue;
 
                     boolean isHospitalOrPharmacy = "hospital".equalsIgnoreCase(r.category) ||
                             "pharmacy".equalsIgnoreCase(r.category) ||
@@ -908,19 +853,20 @@ public class NightPlanActivity extends AppCompatActivity {
                     if (distKm > 10.0) continue;
 
                     JSONObject obj = new JSONObject();
-                    obj.put("name", r.name != null ? r.name : "Medical Haven");
+                    obj.put("name", (r.name != null ? r.name : "Medical Haven") + " [" + r.getVerificationStatusLabel() + "]");
                     obj.put("lat", r.latitude);
                     obj.put("lng", r.longitude);
-                    String infoText = (r.serviceSubtype != null ? r.serviceSubtype : "") + 
-                            (r.hoursNote != null ? " • " + r.hoursNote : "");
+                    String infoText = (r.serviceSubtype != null ? r.serviceSubtype : "")
+                            + (r.hoursNote != null ? " • " + r.hoursNote : "")
+                            + (r.coordinateNote != null && !r.coordinateNote.isEmpty() ? " • " + r.coordinateNote : "");
                     obj.put("info", infoText);
 
-                    String cat = "pharmacy".equalsIgnoreCase(r.category) ? "24/7 Pharmacy" : "Level-1 ER";
+                    String cat = "pharmacy".equalsIgnoreCase(r.category) ? "Pharmacy" : "Hospital";
                     String icon = "pharmacy".equalsIgnoreCase(r.category) ? "💊" : "🏥";
-                    String color = "pharmacy".equalsIgnoreCase(r.category) ? "#10B981" : "#EF4444";
-                    String indication = "pharmacy".equalsIgnoreCase(r.category) ?
-                            "Verified 24/7 open medical store & chemist refuge" :
-                            "24/7 Emergency trauma care with hospital security bay";
+                    String color = r.isVerified() ? "#10B981" : "#F59E0B";
+                    String indication = r.isVerified()
+                            ? "Verified safe support facility (source: " + r.sourceUrl + ")"
+                            : r.getVerificationStatusLabel() + " — Confirm operating hours before travelling";
 
                     obj.put("cat", cat);
                     obj.put("icon", icon);
@@ -943,10 +889,18 @@ public class NightPlanActivity extends AppCompatActivity {
 
     // ── Navigation & Actions ──────────────────────────────────────────────────
     private void openGoogleMapsNavigation() {
+        if (!com.example.woshield.core.UnifiedLocationManager.isValidLatLng(destLat, destLng)) {
+            Toast.makeText(this, "Select and generate a valid destination first", Toast.LENGTH_SHORT).show();
+            return;
+        }
         try {
-            String mapsUrl = String.format(Locale.US,
-                    "https://www.google.com/maps/dir/?api=1&origin=%f,%f&destination=%f,%f&travelmode=walking",
-                    currentUserLat, currentUserLng, destLat, destLng);
+            String mapsUrl = com.example.woshield.core.UnifiedLocationManager.isValidLatLng(currentUserLat, currentUserLng)
+                    ? String.format(Locale.US,
+                            "https://www.google.com/maps/dir/?api=1&origin=%f,%f&destination=%f,%f&travelmode=walking",
+                            currentUserLat, currentUserLng, destLat, destLng)
+                    : String.format(Locale.US,
+                            "https://www.google.com/maps/dir/?api=1&destination=%f,%f&travelmode=walking",
+                            destLat, destLng);
 
             Uri gmmIntentUri = Uri.parse(String.format(Locale.US, "google.navigation:q=%f,%f&mode=w", destLat, destLng));
             Intent mapIntent = new Intent(Intent.ACTION_VIEW, gmmIntentUri);
@@ -1222,61 +1176,70 @@ public class NightPlanActivity extends AppCompatActivity {
         isSafetyAlertWarningActive = false;
         isExecutingSos = true;
 
-        Toast.makeText(this, "🚨 DEADLINE MISSED: Capturing 5-second voice evidence & sending emergency alert...", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "🚨 DEADLINE MISSED: Dispatching Emergency SOS immediately...", Toast.LENGTH_LONG).show();
 
-        // Automatically record 5 seconds of ambient audio evidence
+        // Non-negotiable: dispatch SOS immediately; never block on audio recording or upload
+        double lat = currentUserLat;
+        double lon = currentUserLng;
+        boolean hasKnown = com.example.woshield.core.UnifiedLocationManager.isValidLatLng(lat, lon);
+        String reason = "Journey Safety Deadline Expired (" + journeyTargetTimeStr + ")";
+
+        com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest request =
+                new com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest(
+                        "NIGHTSHIFT_CHECKIN_OVERDUE",
+                        reason,
+                        "nightshift_watchdog",
+                        null,
+                        lat,
+                        lon,
+                        0f,
+                        hasKnown,
+                        true
+                );
+
+        com.example.woshield.core.ServiceLocator.getInstance(this)
+                .getEmergencyDispatcher()
+                .dispatchEmergency(request, new com.example.woshield.emergency.EmergencyDispatchService.DispatchCallback() {
+                    @Override
+                    public void onDispatched(@NonNull com.example.woshield.emergency.EmergencyDispatchService.DispatchResult result) {
+                        capturePostDispatchAudioIfConsented(result.alertId);
+                        runOnUiThread(() -> {
+                            new MaterialAlertDialogBuilder(NightPlanActivity.this)
+                                    .setTitle("🚨 Emergency SOS Dispatched")
+                                    .setMessage(result.statusSummary)
+                                    .setPositiveButton("OK", null)
+                                    .show();
+                            resetJourneyState();
+                        });
+                    }
+
+                    @Override
+                    public void onError(@NonNull String error) {
+                        runOnUiThread(() -> {
+                            Toast.makeText(NightPlanActivity.this, "SOS Alert error: " + error, Toast.LENGTH_LONG).show();
+                            resetJourneyState();
+                        });
+                    }
+                });
+    }
+
+    private void capturePostDispatchAudioIfConsented(String alertId) {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        if (!prefs.getBoolean("evidence_recording_consent", false)) {
+            return;
+        }
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
         AudioEvidenceRecorder.recordDistressAudio(this, 5000, new AudioEvidenceRecorder.AudioRecordCallback() {
             @Override
             public void onRecordingFinished(File audioFile, String audioDataUri) {
-                sendJourneySosAlert(audioFile, audioDataUri);
+                Log.i(TAG, "Post-SOS audio evidence captured locally (" + (audioFile != null ? audioFile.getName() : "n/a") + ") for alert " + alertId);
             }
 
             @Override
             public void onRecordingFailed(String error) {
-                Log.w(TAG, "5-second audio recording error: " + error + ", sending alert without audio");
-                sendJourneySosAlert(null, "");
-            }
-        });
-    }
-
-    private void sendJourneySosAlert(File audioFile, String audioDataUri) {
-        double lat = currentUserLat;
-        double lon = currentUserLng;
-
-        long timestamp = System.currentTimeMillis();
-        String reason = "🚨 Journey Safety Deadline Expired: Citizen missed safe arrival check-in (" + journeyTargetTimeStr + ") and did not respond to 3-second safety alert.";
-        SOSLog alert = new SOSLog(String.valueOf(timestamp), reason, lat, lon, audioDataUri);
-        alert.alertId = "ALT-" + timestamp;
-        alert.id = alert.alertId;
-        alert.locationName = MovementTrailTracker.resolveLocationName(this, lat, lon);
-        alert.threatLevel = "CRITICAL";
-        alert.confidence = 99.8;
-        alert.triggerSource = "Journey Watchdog (Missed Safe Arrival Check-In)";
-        alert.emotion = "Unresponsive Citizen / Missed Check-In";
-        alert.status = "ACTIVE";
-        alert.isEmergency = true;
-        alert.mapUrl = String.format(Locale.US, "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f", lat, lon);
-
-        // Dispatch alert via OfflineEmergencyManager (SMS to contacts + Local Queue + Offline Mesh + Firebase RTDB)
-        OfflineEmergencyManager.dispatchAlert(this, alert, new OfflineEmergencyManager.DispatchCallback() {
-            @Override
-            public void onDispatched(boolean wasOnline, SOSLog log) {
-                runOnUiThread(() -> {
-                    new MaterialAlertDialogBuilder(NightPlanActivity.this)
-                            .setTitle("🚨 Emergency SOS Dispatched")
-                            .setMessage("Your emergency contacts have been alerted with your live GPS location and 5-second voice recording.")
-                            .setPositiveButton("OK", null)
-                            .show();
-                    resetJourneyState();
-                });
-            }
-
-            @Override
-            public void onError(String error) {
-                runOnUiThread(() -> {
-                    Toast.makeText(NightPlanActivity.this, "SOS Alert dispatched locally: " + error, Toast.LENGTH_LONG).show();
-                    resetJourneyState();
-                });
+                Log.w(TAG, "Optional post-SOS audio recording skipped: " + error);
             }
         });
     }

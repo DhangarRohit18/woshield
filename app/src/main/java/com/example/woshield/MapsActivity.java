@@ -57,10 +57,6 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
     public static final String EXTRA_ROUTINE = "extra_routine";
     public static final String EXTRA_SHOW_ALL_ROUTINES = "extra_show_all_routines";
 
-    // Pune Core Anchor Coordinates centered on user's prompt (18°27'44.1"N 73°51'53.9"E)
-    private static final double USER_LAT = 18.46225;
-    private static final double USER_LON = 73.864972;
-
     private GoogleMap mMap;
     private OfflineNightMapView offlineMapView;
     private boolean isOfflineMapMode = false;
@@ -196,9 +192,9 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
             if (tvMapSubtitle != null) tvMapSubtitle.setText("Commute Routes, Safe Havens & Risk Zones");
             if (tvRoutineCategory != null) tvRoutineCategory.setText("ALL ROUTES");
             if (tvRoutineTime != null) tvRoutineTime.setText("Real-Time Safety Layer");
-            if (tvRoutineStart != null) tvRoutineStart.setText("Campus & Transit Corridors");
-            if (tvRoutineDest != null) tvRoutineDest.setText("Home Safe Havens");
-            if (tvSafeStopsCount != null) tvSafeStopsCount.setText("🛡️ Verified Trusted Safe Stops Active");
+            if (tvRoutineStart != null) tvRoutineStart.setText("Current GPS / Configured Origin");
+            if (tvRoutineDest != null) tvRoutineDest.setText("Saved Routine Destinations");
+            if (tvSafeStopsCount != null) tvSafeStopsCount.setText("🛡️ Loading saved safe stops & community caution zones");
         }
     }
 
@@ -284,13 +280,15 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
     }
 
     private void loadSafePlacesAndPlotRoutes() {
-        String uid = FirebaseAuth.getInstance().getCurrentUser() != null
-                ? FirebaseAuth.getInstance().getCurrentUser().getUid()
-                : "demo_user_123";
+        String uid = com.example.woshield.core.ServiceLocator.getInstance(this).getAuthService().getCurrentUid();
+        if (uid == null || uid.trim().isEmpty()) {
+            Toast.makeText(this, "Sign in to load personal safe places and routines.", Toast.LENGTH_SHORT).show();
+            return;
+        }
 
         DatabaseReference userRef = FirebaseDatabase.getInstance().getReference("Users").child(uid);
 
-        // 1. Fetch Safe Places
+        // 1. Fetch user's saved Safe Places (no synthetic demo fallback injection)
         userRef.child("safePlaces").addListenerForSingleValueEvent(new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
@@ -301,13 +299,6 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
                         if (place.getId() == null) place.setId(ds.getKey());
                         safePlacesList.add(place);
                     }
-                }
-
-                // If empty (e.g. offline demo), add standard Pune safe havens
-                if (safePlacesList.isEmpty()) {
-                    safePlacesList.add(new SafePlace("p1", uid, "Home Safe Haven", "HOME", "Bibwewadi-Dhankawadi Road, Pune", USER_LAT, USER_LON, true, "Primary Safe Haven", true));
-                    safePlacesList.add(new SafePlace("p2", uid, "Bharati Vidyapeeth Women Safety Cell", "UNIVERSITY", "Dhankawadi Campus, Pune", 18.46780, 73.86150, true, "Campus Security: 1091", true));
-                    safePlacesList.add(new SafePlace("p3", uid, "Katraj Police Helpdesk & Safety Post", "POLICE_STATION", "Katraj Transit Corridor, Pune", 18.45520, 73.86750, true, "Police Helpdesk: 100", true));
                 }
 
                 plotSafePlacesOnMap();
@@ -357,10 +348,17 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
         }
         routineMarkers.clear();
 
-        LatLng startLatLng = resolveCoordinates(routine.getStartLocation(), 18.46780, 73.86150);
-        LatLng destLatLng = resolveCoordinates(routine.getDestination(), USER_LAT, USER_LON);
+        LatLng startLatLng = resolveCoordinates(routine.getStartLocation(), userLocation);
+        LatLng destLatLng = resolveCoordinates(routine.getDestination(), null);
+        if (startLatLng == null || destLatLng == null) {
+            Toast.makeText(this, "Route coordinates unavailable until GPS or saved place coordinates are resolved.", Toast.LENGTH_SHORT).show();
+            if (userLocation != null) {
+                mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(userLocation, 14));
+            }
+            return;
+        }
 
-        List<LatLng> routePoints = buildRoutePoints(routine.getTitle(), startLatLng, destLatLng);
+        List<LatLng> routePoints = buildRoutePoints(startLatLng, destLatLng);
 
         Polyline polyline = mMap.addPolyline(new PolylineOptions()
                 .addAll(routePoints)
@@ -422,19 +420,7 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
                 }
 
                 if (allRoutinesList.isEmpty()) {
-                    // Fallback to sample routines
-                    allRoutinesList.add(new Routine(
-                            "routine_metro_commute", "demo", "Evening Campus Commute", "COMMUTE",
-                            "Bharati Vidyapeeth Campus Gate", "Home Safe Haven (Bibwewadi)",
-                            "18:00", "19:30", 18, 0, 19, 30,
-                            Arrays.asList("MON", "TUE", "WED", "THU", "FRI"), 90, true
-                    ));
-                    allRoutinesList.add(new Routine(
-                            "routine_morning_walk", "demo", "Morning Neighborhood Jog", "EXERCISE",
-                            "Home Safe Haven (Bibwewadi)", "Katraj Lake Green Belt",
-                            "06:30", "07:30", 6, 30, 7, 30,
-                            Arrays.asList("MON", "WED", "FRI", "SAT", "SUN"), 60, true
-                    ));
+                    Toast.makeText(MapsActivity.this, "No saved routines yet. Add a routine to view route overlays.", Toast.LENGTH_SHORT).show();
                 }
 
                 plotAllRoutines();
@@ -462,11 +448,16 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
                 Color.parseColor("#E65100")  // Amber
         };
 
+        boolean anyPlotted = false;
         for (int i = 0; i < allRoutinesList.size(); i++) {
             Routine r = allRoutinesList.get(i);
-            LatLng start = resolveCoordinates(r.getStartLocation(), 18.46780, 73.86150);
-            LatLng dest = resolveCoordinates(r.getDestination(), USER_LAT, USER_LON);
-            List<LatLng> points = buildRoutePoints(r.getTitle(), start, dest);
+            LatLng start = resolveCoordinates(r.getStartLocation(), userLocation);
+            LatLng dest = resolveCoordinates(r.getDestination(), null);
+            if (start == null || dest == null) {
+                continue;
+            }
+            anyPlotted = true;
+            List<LatLng> points = buildRoutePoints(start, dest);
 
             int color = routeColors[i % routeColors.length];
             Polyline polyline = mMap.addPolyline(new PolylineOptions()
@@ -503,10 +494,16 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
         }
 
         try {
-            calculatedRouteBounds = builder.build();
-            mMap.animateCamera(CameraUpdateFactory.newLatLngBounds(calculatedRouteBounds, 140));
+            if (anyPlotted || !safePlacesList.isEmpty()) {
+                calculatedRouteBounds = builder.build();
+                mMap.animateCamera(CameraUpdateFactory.newLatLngBounds(calculatedRouteBounds, 140));
+            } else if (userLocation != null) {
+                mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(userLocation, 14));
+            }
         } catch (Exception e) {
-            mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(USER_LAT, USER_LON), 14));
+            if (userLocation != null) {
+                mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(userLocation, 14));
+            }
         }
 
         // Show the first routine in card
@@ -516,71 +513,63 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
         }
     }
 
-    private LatLng resolveCoordinates(String locationName, double defaultLat, double defaultLng) {
+    private LatLng resolveCoordinates(String locationName, LatLng fallback) {
         if (locationName == null || locationName.trim().isEmpty()) {
-            return new LatLng(defaultLat, defaultLng);
+            return fallback;
         }
-        String lower = locationName.toLowerCase(Locale.ROOT);
+        String trimmed = locationName.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
 
-        // 1. Coordinates in string matching
-        if (lower.contains("18°27'44") || lower.contains("73°51'53")) {
-            return new LatLng(USER_LAT, USER_LON);
-        }
-
-        // 2. Known landmarks centered on prompt coordinates
-        if (lower.contains("home") || lower.contains("bibwewadi") || lower.contains("residency")) {
-            return new LatLng(USER_LAT, USER_LON);
-        }
-        if (lower.contains("campus") || lower.contains("bharati") || lower.contains("vidyapeeth") || lower.contains("college") || lower.contains("university")) {
-            return new LatLng(18.46780, 73.86150);
-        }
-        if (lower.contains("katraj") || lower.contains("jog") || lower.contains("lake") || lower.contains("green belt")) {
-            return new LatLng(18.45520, 73.86750);
-        }
-        if (lower.contains("police") || lower.contains("metro")) {
-            return new LatLng(18.45520, 73.86750);
+        // 1. Direct "lat, lon" coordinate string if entered by user
+        if (trimmed.contains(",")) {
+            String[] parts = trimmed.split(",");
+            if (parts.length == 2) {
+                try {
+                    double lat = Double.parseDouble(parts[0].trim());
+                    double lon = Double.parseDouble(parts[1].trim());
+                    if (Math.abs(lat) <= 90.0 && Math.abs(lon) <= 180.0 && (lat != 0.0 || lon != 0.0)) {
+                        return new LatLng(lat, lon);
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
         }
 
-        // 3. Match against safe places list
+        // 2. Match against saved safe places list
         for (SafePlace sp : safePlacesList) {
             if (sp.getName() != null && sp.getName().toLowerCase(Locale.ROOT).contains(lower) && sp.isHasCoordinates()) {
                 return new LatLng(sp.getLatitude(), sp.getLongitude());
             }
         }
 
-        // 4. Try Geocoder fallback
+        // 3. Match against local safe-haven CSV records (carries explicit verification status)
+        List<NightOwlRecord> csvRecords = NightOwlCsvRepository.getInstance(this).getAllRecords();
+        for (NightOwlRecord rec : csvRecords) {
+            if (rec.name != null && rec.name.toLowerCase(Locale.ROOT).contains(lower)
+                    && rec.latitude != 0.0 && rec.longitude != 0.0) {
+                return new LatLng(rec.latitude, rec.longitude);
+            }
+        }
+
+        // 4. Try Android Geocoder for named locations
         try {
             Geocoder geocoder = new Geocoder(this, Locale.getDefault());
-            List<Address> addresses = geocoder.getFromLocationName(locationName + ", Pune", 1);
+            List<Address> addresses = geocoder.getFromLocationName(trimmed, 1);
             if (addresses != null && !addresses.isEmpty()) {
                 return new LatLng(addresses.get(0).getLatitude(), addresses.get(0).getLongitude());
             }
         } catch (Exception ignored) {
         }
 
-        return new LatLng(defaultLat, defaultLng);
+        return fallback;
     }
 
-    private List<LatLng> buildRoutePoints(String routineTitle, LatLng start, LatLng dest) {
+    private List<LatLng> buildRoutePoints(LatLng start, LatLng dest) {
         List<LatLng> points = new ArrayList<>();
         points.add(start);
-
-        String titleLower = routineTitle != null ? routineTitle.toLowerCase(Locale.ROOT) : "";
-        if (titleLower.contains("campus") || (start.latitude > 18.465 && dest.latitude < 18.465)) {
-            // Campus Gate to Home corridor
-            points.add(new LatLng(18.46640, 73.86210)); // Dhankawadi Main Rd
-            points.add(new LatLng(18.46490, 73.86320)); // Chavan Nagar Junction
-            points.add(new LatLng(18.46350, 73.86410)); // Bibwewadi Connect
-        } else if (titleLower.contains("jog") || titleLower.contains("lake") || (start.latitude > 18.460 && dest.latitude < 18.460)) {
-            // Home to Katraj Lake corridor
-            points.add(new LatLng(18.46010, 73.86550)); // Bibwewadi Link
-            points.add(new LatLng(18.45780, 73.86650)); // Katraj Lake North Entrance
-        } else {
-            double midLat = (start.latitude + dest.latitude) / 2.0;
-            double midLng = (start.longitude + dest.longitude) / 2.0;
-            points.add(new LatLng(midLat, midLng));
-        }
-
+        double midLat = (start.latitude + dest.latitude) / 2.0;
+        double midLng = (start.longitude + dest.longitude) / 2.0;
+        points.add(new LatLng(midLat, midLng));
         points.add(dest);
         return points;
     }
@@ -597,7 +586,7 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
         if (userLocation != null) {
             mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(userLocation, 15));
         } else {
-            mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(USER_LAT, USER_LON), 14));
+            Toast.makeText(this, "Waiting for live GPS location...", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -607,7 +596,8 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
             checkPoint = calculatedRouteBounds.getCenter();
         }
         if (checkPoint == null) {
-            checkPoint = new LatLng(USER_LAT, USER_LON);
+            Toast.makeText(this, "GPS location unavailable — enable location to scan danger zones.", Toast.LENGTH_SHORT).show();
+            return;
         }
 
         boolean inDanger = false;

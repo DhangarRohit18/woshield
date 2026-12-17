@@ -62,64 +62,79 @@ public final class NearbySeedHelper {
         Map<String, SafePlace> places = new LinkedHashMap<>();
 
         double[] c1 = offsetCoordinates(centerLat, centerLon, 140, 120);
-        places.put("seed_safe_1", new SafePlace(
+        SafePlace p1 = new SafePlace(
                 "seed_safe_1",
-                "24/7 Public Safety Help Desk",
+                "Public Safety Help Desk (Sample)",
                 "PUBLIC_HELP_DESK",
                 formatAreaLabel(c1[0], c1[1]),
                 c1[0],
                 c1[1],
-                "Staffed citizen safety booth with 112 emergency response helpline access",
+                "Sample public help desk marker — verify locally before travel",
                 nowMs
-        ));
+        );
+        p1.setTrusted(false);
+        p1.setVerificationStatus("UNVERIFIED");
+        places.put("seed_safe_1", p1);
 
         double[] c2 = offsetCoordinates(centerLat, centerLon, 240, -240);
-        places.put("seed_safe_2", new SafePlace(
+        SafePlace p2 = new SafePlace(
                 "seed_safe_2",
-                "Nearest Police Assistance Post",
+                "Police Assistance Post (Sample)",
                 "POLICE",
                 formatAreaLabel(c2[0], c2[1]),
                 c2[0],
                 c2[1],
-                "24-hour police patrol and emergency shelter point",
+                "Sample police assistance point — call 100/112 to confirm staffing",
                 nowMs
-        ));
+        );
+        p2.setTrusted(false);
+        p2.setVerificationStatus("UNVERIFIED");
+        places.put("seed_safe_2", p2);
 
         double[] c3 = offsetCoordinates(centerLat, centerLon, -320, 340);
-        places.put("seed_safe_3", new SafePlace(
+        SafePlace p3 = new SafePlace(
                 "seed_safe_3",
-                "Emergency Medical Care Hospital",
+                "Emergency Medical Care Hospital (Sample)",
                 "HOSPITAL",
                 formatAreaLabel(c3[0], c3[1]),
                 c3[0],
                 c3[1],
-                "24/7 emergency medical entrance with security desk",
+                "Sample medical facility marker — verify emergency hours directly",
                 nowMs
-        ));
+        );
+        p3.setTrusted(false);
+        p3.setVerificationStatus("UNVERIFIED");
+        places.put("seed_safe_3", p3);
 
         double[] c4 = offsetCoordinates(centerLat, centerLon, -420, -350);
-        places.put("seed_safe_4", new SafePlace(
+        SafePlace p4 = new SafePlace(
                 "seed_safe_4",
-                "Well-Lit Main Transit Hub",
+                "Main Transit Hub (Sample)",
                 "TRANSIT_HUB",
                 formatAreaLabel(c4[0], c4[1]),
                 c4[0],
                 c4[1],
-                "CCTV-monitored public transit point with bright lighting",
+                "Sample transit point — confirm timetable locally",
                 nowMs
-        ));
+        );
+        p4.setTrusted(false);
+        p4.setVerificationStatus("UNVERIFIED");
+        places.put("seed_safe_4", p4);
 
         double[] c5 = offsetCoordinates(centerLat, centerLon, 580, 90);
-        places.put("seed_safe_5", new SafePlace(
+        SafePlace p5 = new SafePlace(
                 "seed_safe_5",
-                "Verified Community Safe Haven",
+                "Community Assistance Point (Sample)",
                 "SAFE_SHELTER",
                 formatAreaLabel(c5[0], c5[1]),
                 c5[0],
                 c5[1],
-                "Verified 24/7 safe haven and public community assistance center",
+                "Sample community shelter point — unverified",
                 nowMs
-        ));
+        );
+        p5.setTrusted(false);
+        p5.setVerificationStatus("UNVERIFIED");
+        places.put("seed_safe_5", p5);
 
         return places;
     }
@@ -182,56 +197,37 @@ public final class NearbySeedHelper {
     }
 
     /**
-     * Seeds nearby safe places and danger zones only if either database node is currently empty.
+     * Disabled outside BuildConfig.DEBUG to avoid shared Firebase pollution.
      */
     public static void seedIfEmpty(
             Context context,
             FusedLocationProviderClient fusedLocationClient,
             @Nullable SeedCallback callback) {
-        DatabaseReference rootRef = FirebaseDatabase.getInstance().getReference();
-        rootRef.child(NODE_SAFE_PLACES).limitToFirst(1).addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot safeSnap) {
-                rootRef.child(NODE_DANGER_ZONES).limitToFirst(1).addListenerForSingleValueEvent(new ValueEventListener() {
-                    @Override
-                    public void onDataChange(@NonNull DataSnapshot dangerSnap) {
-                        if (!safeSnap.exists() || !dangerSnap.exists()) {
-                            seedAroundCurrentLocation(context, fusedLocationClient, false, callback);
-                        } else if (callback != null) {
-                            callback.onComplete(true, 0, 0, 0, 0);
-                        }
-                    }
-
-                    @Override
-                    public void onCancelled(@NonNull DatabaseError error) {
-                        Log.e(TAG, "DangerZones check cancelled: " + error.getMessage());
-                    }
-                });
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                Log.e(TAG, "SafePlaces check cancelled: " + error.getMessage());
-            }
-        });
+        if (callback != null) {
+            callback.onComplete(false, 0, 0, 0, 0);
+        }
     }
 
     /**
-     * Fetches the device's current location (with fallback coordinates) and writes seeded
-     * safe places and danger zones to Firebase Realtime Database.
+     * Restricted strictly to debug builds and requires live GPS coordinates.
      */
     public static void seedAroundCurrentLocation(
             Context context,
             FusedLocationProviderClient fusedLocationClient,
             boolean showToast,
             @Nullable SeedCallback callback) {
+        if (!BuildConfig.DEBUG) {
+            if (callback != null) callback.onComplete(false, 0, 0, 0, 0);
+            return;
+        }
         EmergencyLocationHelper.fetchBestLocation(context, fusedLocationClient, location -> {
             boolean usingLiveLocation = location != null
                     && EmergencyMessageFormatter.hasValidCoordinates(location.getLatitude(), location.getLongitude());
-            double centerLat = usingLiveLocation ? location.getLatitude() : FALLBACK_LAT;
-            double centerLon = usingLiveLocation ? location.getLongitude() : FALLBACK_LON;
-
-            seedAtCoordinates(context, centerLat, centerLon, usingLiveLocation, showToast, callback);
+            if (!usingLiveLocation) {
+                if (callback != null) callback.onComplete(false, 0, 0, 0, 0);
+                return;
+            }
+            seedAtCoordinates(context, location.getLatitude(), location.getLongitude(), true, showToast, callback);
         });
     }
 

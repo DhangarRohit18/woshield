@@ -46,11 +46,11 @@ public class OfflineNightMapView extends View {
     private static final int COLOR_USER_BEACON = Color.parseColor("#00E5FF");
     private static final int COLOR_DEST_BEACON = Color.parseColor("#FFD600");
 
-    // Coordinates and Points (Defaults to Nagpur Zero Mile corridor)
-    private double userLat = 21.1458;
-    private double userLng = 79.0882;
-    private double destLat = 21.1255;
-    private double destLng = 79.0515;
+    // Active Coordinates (Unset until supplied by real GPS and route target)
+    private double userLat = 0.0;
+    private double userLng = 0.0;
+    private double destLat = 0.0;
+    private double destLng = 0.0;
 
     private final List<NightOwlRecord> allPois = new ArrayList<>();
     private final List<NightOwlRecord> routeWaypoints = new ArrayList<>();
@@ -64,11 +64,11 @@ public class OfflineNightMapView extends View {
     private float lastTouchY;
     private boolean isDragging = false;
 
-    // Bounding Box (Nagpur Metropolitan & IT Corridor)
-    private double minLat = 21.00;
-    private double maxLat = 21.25;
-    private double minLng = 79.00;
-    private double maxLng = 79.18;
+    // Bounding Box computed dynamically from active route/waypoints
+    private double minLat = 0.0;
+    private double maxLat = 0.0;
+    private double minLng = 0.0;
+    private double maxLng = 0.0;
 
     // Gesture Detectors
     private ScaleGestureDetector scaleDetector;
@@ -205,25 +205,44 @@ public class OfflineNightMapView extends View {
     }
 
     private void calculateBoundingBox() {
-        minLat = Math.min(userLat, destLat);
-        maxLat = Math.max(userLat, destLat);
-        minLng = Math.min(userLng, destLng);
-        maxLng = Math.max(userLng, destLng);
+        double loLat = Double.POSITIVE_INFINITY;
+        double hiLat = Double.NEGATIVE_INFINITY;
+        double loLng = Double.POSITIVE_INFINITY;
+        double hiLng = Double.NEGATIVE_INFINITY;
 
-        for (NightOwlRecord w : routeWaypoints) {
-            minLat = Math.min(minLat, w.latitude);
-            maxLat = Math.max(maxLat, w.latitude);
-            minLng = Math.min(minLng, w.longitude);
-            maxLng = Math.max(maxLng, w.longitude);
+        if (com.example.woshield.core.UnifiedLocationManager.isValidLatLng(userLat, userLng)) {
+            loLat = Math.min(loLat, userLat);
+            hiLat = Math.max(hiLat, userLat);
+            loLng = Math.min(loLng, userLng);
+            hiLng = Math.max(hiLng, userLng);
         }
-
-        // Add 25% padding so corridor isn't cropped at edge
-        double latPad = Math.max(0.015, (maxLat - minLat) * 0.25);
-        double lngPad = Math.max(0.015, (maxLng - minLng) * 0.25);
-        minLat -= latPad;
-        maxLat += latPad;
-        minLng -= lngPad;
-        maxLng += lngPad;
+        if (com.example.woshield.core.UnifiedLocationManager.isValidLatLng(destLat, destLng)) {
+            loLat = Math.min(loLat, destLat);
+            hiLat = Math.max(hiLat, destLat);
+            loLng = Math.min(loLng, destLng);
+            hiLng = Math.max(hiLng, destLng);
+        }
+        for (NightOwlRecord w : routeWaypoints) {
+            if (com.example.woshield.core.UnifiedLocationManager.isValidLatLng(w.latitude, w.longitude)) {
+                loLat = Math.min(loLat, w.latitude);
+                hiLat = Math.max(hiLat, w.latitude);
+                loLng = Math.min(loLng, w.longitude);
+                hiLng = Math.max(hiLng, w.longitude);
+            }
+        }
+        if (!Double.isFinite(loLat)) {
+            minLat = -0.02;
+            maxLat = 0.02;
+            minLng = -0.02;
+            maxLng = 0.02;
+            return;
+        }
+        double latPad = Math.max(0.015, (hiLat - loLat) * 0.25);
+        double lngPad = Math.max(0.015, (hiLng - loLng) * 0.25);
+        minLat = loLat - latPad;
+        maxLat = hiLat + latPad;
+        minLng = loLng - lngPad;
+        maxLng = hiLng + lngPad;
     }
 
     @Override

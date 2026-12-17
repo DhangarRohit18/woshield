@@ -51,30 +51,8 @@ public class NightOwlCsvRepository {
                 }
 
                 List<String> tokens = parseCsvLine(line);
-                if (tokens.size() >= 11) {
-                    String recordId = tokens.get(0).trim();
-                    String city = tokens.get(1).trim();
-                    String category = tokens.get(2).trim();
-                    String name = tokens.get(3).trim();
-                    String area = tokens.get(4).trim();
-                    String subtype = tokens.get(5).trim();
-                    String hoursNote = tokens.get(6).trim();
-                    String evidence = tokens.get(7).trim();
-
-                    double lat = 0.0;
-                    double lng = 0.0;
-                    try {
-                        lat = Double.parseDouble(tokens.get(9).trim());
-                        lng = Double.parseDouble(tokens.get(10).trim());
-                    } catch (NumberFormatException e) {
-                        continue;
-                    }
-
-                    String liveStatus = tokens.size() > 12 ? tokens.get(12).trim() : "unknown";
-
-                    NightOwlRecord record = new NightOwlRecord(
-                            recordId, city, category, name, area, subtype,
-                            hoursNote, evidence, lat, lng, liveStatus);
+                NightOwlRecord record = parseRecordTokens(tokens);
+                if (record != null) {
                     records.add(record);
                 }
             }
@@ -84,6 +62,65 @@ public class NightOwlCsvRepository {
         } catch (Exception e) {
             Log.e(TAG, "Failed to load nightowl_seed_records.csv", e);
         }
+    }
+
+    /**
+     * Parses a 16-column CSV row preserving verification provenance, source URL, synthetic flags,
+     * and coordinate precision notes. Accessible cleanly for deterministic unit testing.
+     */
+    public static NightOwlRecord parseRecordTokens(List<String> tokens) {
+        if (tokens == null || tokens.size() < 11) {
+            return null;
+        }
+        String recordId = safeToken(tokens, 0);
+        String city = safeToken(tokens, 1);
+        String category = safeToken(tokens, 2);
+        String name = safeToken(tokens, 3);
+        String area = safeToken(tokens, 4);
+        String subtype = safeToken(tokens, 5);
+        String hoursNote = safeToken(tokens, 6);
+        String evidence = safeToken(tokens, 7);
+        String sourceUrl = safeToken(tokens, 8);
+
+        double lat;
+        double lng;
+        try {
+            lat = Double.parseDouble(safeToken(tokens, 9));
+            lng = Double.parseDouble(safeToken(tokens, 10));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+
+        String lastVerifiedAt = safeToken(tokens, 11);
+        String liveStatus = tokens.size() > 12 ? safeToken(tokens, 12) : "unknown";
+        boolean isSynthetic = "true".equalsIgnoreCase(safeToken(tokens, 13));
+        String coordinatePrecision = safeToken(tokens, 14);
+        String coordinateNote = safeToken(tokens, 15);
+        String contact = defaultEmergencyContactForCategory(category, subtype);
+
+        return new NightOwlRecord(
+                recordId, city, category, name, area, subtype,
+                hoursNote, evidence, sourceUrl, lat, lng, lastVerifiedAt,
+                liveStatus, isSynthetic, coordinatePrecision, coordinateNote,
+                0L, contact);
+    }
+
+    private static String safeToken(List<String> tokens, int idx) {
+        if (idx < 0 || idx >= tokens.size() || tokens.get(idx) == null) {
+            return "";
+        }
+        return tokens.get(idx).trim();
+    }
+
+    private static String defaultEmergencyContactForCategory(String category, String subtype) {
+        if ("hospital".equalsIgnoreCase(category)) return "108";
+        if ("public_facility".equalsIgnoreCase(category)
+                || (subtype != null && subtype.toLowerCase().contains("police"))) {
+            return "100";
+        }
+        if ("pharmacy".equalsIgnoreCase(category)) return "104";
+        if ("transport".equalsIgnoreCase(category)) return "182";
+        return "112";
     }
 
     /**

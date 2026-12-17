@@ -153,6 +153,6 @@ public class MovementTrailTracker {
         } catch (Exception e) {
             Log.w(TAG, "Geocoder lookup failed", e);
         }
-        return String.format(Locale.getDefault(), "Lat: %.4f, Lon: %.4f (Maharashtra)", lat, lon);
+        return String.format(Locale.getDefault(), "Lat: %.4f, Lon: %.4f", lat, lon);
     }
 }

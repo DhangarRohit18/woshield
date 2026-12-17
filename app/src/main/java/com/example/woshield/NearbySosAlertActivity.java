@@ -101,15 +101,16 @@ public class NearbySosAlertActivity extends AppCompatActivity {
         if (btnCallVictim != null) {
             btnCallVictim.setOnClickListener(v -> {
                 OfflineMeshSosManager.stopAlarmSound();
-                if (alert != null && alert.victimPhone != null && !alert.victimPhone.isEmpty()) {
+                String normalized = alert != null ? EmergencyMessageFormatter.normalizeDialableNumber(alert.victimPhone) : null;
+                if (normalized != null) {
                     try {
-                        Intent callIntent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + alert.victimPhone.trim()));
+                        Intent callIntent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + normalized));
                         startActivity(callIntent);
                     } catch (Exception e) {
                         Toast.makeText(this, "Cannot launch dialer", Toast.LENGTH_SHORT).show();
                     }
                 } else {
-                    Toast.makeText(this, "Victim phone not provided", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "Direct phone omitted for privacy; contact responders via 112", Toast.LENGTH_SHORT).show();
                 }
             });
         }

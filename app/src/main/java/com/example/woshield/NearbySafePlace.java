@@ -16,7 +16,12 @@ public class NearbySafePlace implements Serializable {
     private String notes;
     private String directionHeading; // e.g. "North-East ↗"
     private float bearingDegrees;
-    private String directionDetails; // e.g. "🧭 NE ↗ • 320 m (4 mins)"
+    private String directionDetails;
+    private String sourceUrl;
+    private String verificationStatus;
+    private String lastVerifiedAt;
+    private String operatingHours;
+    private long expiresAt;
 
     public NearbySafePlace() {
     }
@@ -81,5 +86,27 @@ public class NearbySafePlace implements Serializable {
         return (directionHeading != null ? directionHeading : "Nearby") + " • " + (distanceFormatted != null ? distanceFormatted : "");
     }
     public void setDirectionDetails(String directionDetails) { this.directionDetails = directionDetails; }
+
+    public String getSourceUrl() { return sourceUrl; }
+    public void setSourceUrl(String sourceUrl) { this.sourceUrl = sourceUrl; }
+
+    public String getVerificationStatus() {
+        return verificationStatus != null ? verificationStatus : "UNVERIFIED";
+    }
+    public void setVerificationStatus(String verificationStatus) { this.verificationStatus = verificationStatus; }
+
+    public String getLastVerifiedAt() { return lastVerifiedAt; }
+    public void setLastVerifiedAt(String lastVerifiedAt) { this.lastVerifiedAt = lastVerifiedAt; }
+
+    public String getOperatingHours() { return operatingHours; }
+    public void setOperatingHours(String operatingHours) { this.operatingHours = operatingHours; }
+
+    public long getExpiresAt() { return expiresAt; }
+    public void setExpiresAt(long expiresAt) { this.expiresAt = expiresAt; }
+
+    public boolean isVerified() {
+        if (!"VERIFIED".equalsIgnoreCase(getVerificationStatus())) return false;
+        return expiresAt <= 0 || System.currentTimeMillis() <= expiresAt;
+    }
 }
 
