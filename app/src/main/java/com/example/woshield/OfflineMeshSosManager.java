@@ -97,6 +97,9 @@ public class OfflineMeshSosManager {
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final Set<String> processedAlertIds = Collections.synchronizedSet(new HashSet<>());
     private static final ConcurrentHashMap<String, Long> alertTimestampCache = new ConcurrentHashMap<>();
+    private static final com.example.woshield.emergency.MeshPacketValidator packetValidator =
+            new com.example.woshield.emergency.MeshPacketValidator();
+    private static Context registeredHardwareContext = null;
 
     private static volatile boolean isReceiverRunning = false;
     private static MulticastSocket multicastSocket = null;
@@ -287,44 +290,41 @@ public class OfflineMeshSosManager {
         }
 
         final Context appContext = context.getApplicationContext();
-        enableWifiAndBluetoothIfPermitted(appContext);
 
         backgroundExecutor.execute(() -> {
             try {
                 String myDeviceId = getMyDeviceId(appContext);
-                String name = (log.userName != null && !log.userName.isEmpty()) ? log.userName : getCachedUserName(appContext);
-                String phone = (log.userPhone != null && !log.userPhone.isEmpty()) ? log.userPhone : getCachedUserPhone(appContext);
-                String alertId = (log.alertId != null && !log.alertId.isEmpty()) ? log.alertId : ("ALT-" + System.currentTimeMillis());
+                String alertId = (log.alertId != null && !log.alertId.isEmpty())
+                        ? log.alertId
+                        : com.example.woshield.emergency.AlertIdGenerator.nextAlertId(myDeviceId, "MESH", System.currentTimeMillis());
 
-                // Store self-alert metadata to suppress any self-echo or loopback alerts
+                if (!com.example.woshield.core.UnifiedLocationManager.isValidLatLng(log.latitude, log.longitude)) {
+                    Log.w(TAG, "Skipping mesh broadcast without valid coordinates");
+                    return;
+                }
+
+                // Store self-alert metadata to suppress loopback
                 lastSelfAlertId = alertId;
                 lastSelfLat = log.latitude;
                 lastSelfLon = log.longitude;
                 processedAlertIds.add(alertId);
                 alertTimestampCache.put(alertId, System.currentTimeMillis());
 
-                JSONObject json = new JSONObject();
-                json.put("type", "SAFEVAANI_OFFLINE_SOS");
-                json.put("alertId", alertId);
-                json.put("senderDeviceId", myDeviceId);
-                json.put("userName", name);
-                json.put("userPhone", phone);
-                json.put("latitude", log.latitude);
-                json.put("longitude", log.longitude);
-                json.put("locationName", log.locationName != null ? log.locationName : "Live GPS Coordinates");
-                json.put("timestamp", System.currentTimeMillis());
-                json.put("reason", log.reason != null ? log.reason : "Emergency SOS Triggered");
-                json.put("mapUrl", log.mapUrl != null ? log.mapUrl : String.format(Locale.US, "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f", log.latitude, log.longitude));
+                // Privacy-minimized, integrity-tagged v1 packet (never broadcasts victim full name/phone in cleartext)
+                String encodedJson = com.example.woshield.emergency.MeshPacketValidator.encodePacketJson(
+                        alertId,
+                        myDeviceId,
+                        log.latitude,
+                        log.longitude,
+                        log.reason != null ? log.reason : "Emergency SOS",
+                        System.currentTimeMillis()
+                );
+                byte[] packetData = encodedJson.getBytes(StandardCharsets.UTF_8);
 
-                byte[] packetData = json.toString().getBytes(StandardCharsets.UTF_8);
-
-                // 1. Send UDP Wi-Fi Subnet & Multicast Broadcasts (Burst transmissions)
                 broadcastUdpPackets(packetData);
-
-                // 2. Start BLE Direct Advertising with encoded Device ID hash
                 startBleEmergencyAdvertising(appContext, alertId, log.latitude, log.longitude, myDeviceId.hashCode());
 
-                Log.i(TAG, "✓ Offline SOS Mesh broadcast dispatched successfully across Wi-Fi & Bluetooth BLE (AlertId: " + alertId + ")");
+                Log.i(TAG, "✓ Minimized v1 Offline SOS Mesh broadcast sent (AlertId: " + alertId + ")");
             } catch (Exception e) {
                 Log.e(TAG, "Error in broadcastSosAlert", e);
             }
@@ -568,18 +568,22 @@ public class OfflineMeshSosManager {
             filter.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
             filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
             filter.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
-            context.registerReceiver(hardwareStateReceiver, filter);
+            registeredHardwareContext = context.getApplicationContext();
+            registeredHardwareContext.registerReceiver(hardwareStateReceiver, filter);
         } catch (Exception e) {
             Log.w(TAG, "HardwareStateReceiver registration: " + e.getMessage());
         }
     }
 
     private static void unregisterHardwareStateReceiver() {
-        if (hardwareStateReceiver != null) {
+        if (hardwareStateReceiver != null && registeredHardwareContext != null) {
             try {
-                // Application context was used
-                // Receiver will be GC'd or unhooked
-            } catch (Exception ignored) {}
+                registeredHardwareContext.unregisterReceiver(hardwareStateReceiver);
+            } catch (Exception ignored) {
+            } finally {
+                hardwareStateReceiver = null;
+                registeredHardwareContext = null;
+            }
         }
     }
 
@@ -701,47 +705,48 @@ public class OfflineMeshSosManager {
 
     private static void handleIncomingAlertJson(Context context, String jsonStr, String transport) {
         try {
-            JSONObject json = new JSONObject(jsonStr);
-            if (!"SAFEVAANI_OFFLINE_SOS".equals(json.optString("type"))) return;
-
-            // 1. Ignore own device packets via unique device identifier
-            String senderDeviceId = json.optString("senderDeviceId", "");
-            if (!senderDeviceId.isEmpty() && getMyDeviceId(context).equals(senderDeviceId)) {
-                return;
-            }
-
-            // 2. Ignore own phone number if registered
-            String senderPhone = json.optString("userPhone", "");
-            String myPhone = getCachedUserPhone(context);
-            if (!senderPhone.isEmpty() && senderPhone.equals(myPhone)) {
-                return;
-            }
-
-            // 3. Ignore self-alert ID or previously dispatched alert ID
-            String alertId = json.optString("alertId");
-            if (alertId == null || alertId.isEmpty()) return;
-            if (alertId.equals(lastSelfAlertId)) return;
-            if (processedAlertIds.contains(alertId)) return;
-
-            // 4. Deduplicate if received multiple times within 120 seconds
-            Long lastTime = alertTimestampCache.get(alertId);
             long now = System.currentTimeMillis();
-            if (lastTime != null && (now - lastTime) < 120000) return;
+            com.example.woshield.emergency.MeshPacketValidator.ValidationResult validation =
+                    packetValidator.validateIncomingJson(jsonStr, getMyDeviceId(context), now);
+            if (!validation.valid || validation.packet == null) {
+                Log.d(TAG, "Rejected incoming mesh packet: " + validation.rejectReason);
+                return;
+            }
 
-            alertTimestampCache.put(alertId, now);
-            processedAlertIds.add(alertId);
+            com.example.woshield.emergency.MeshPacketValidator.ValidatedPacket vp = validation.packet;
+            if (vp.alertId.equals(lastSelfAlertId)) {
+                return;
+            }
+
+            // Durable cross-restart replay protection via Room ReplayGuardDao
+            com.example.woshield.data.local.ReplayGuardDao replayDao =
+                    com.example.woshield.data.local.WoShieldDatabase.getInstance(context).replayGuardDao();
+            long inserted = replayDao.insertIfNew(new com.example.woshield.data.local.ReplayGuardEntity(
+                    vp.alertId + ":" + vp.senderFingerprint,
+                    vp.senderFingerprint,
+                    vp.timestampMs,
+                    now,
+                    now + 300_000L
+            ));
+            if (inserted == -1L) {
+                Log.d(TAG, "Persistent replay guard dropped duplicate alert " + vp.alertId);
+                return;
+            }
+
+            processedAlertIds.add(vp.alertId);
+            alertTimestampCache.put(vp.alertId, now);
 
             NearbySosAlert alert = new NearbySosAlert();
-            alert.alertId = alertId;
-            alert.victimName = json.optString("userName", "Nearby Citizen");
-            alert.victimPhone = json.optString("userPhone", "Unknown");
-            alert.latitude = json.optDouble("latitude", 0.0);
-            alert.longitude = json.optDouble("longitude", 0.0);
-            alert.locationName = json.optString("locationName", "Nearby Location");
-            alert.timestamp = json.optLong("timestamp", now);
+            alert.alertId = vp.alertId;
+            alert.victimName = "Nearby Citizen in Distress";
+            alert.victimPhone = "";
+            alert.latitude = vp.latitude;
+            alert.longitude = vp.longitude;
+            alert.locationName = String.format(Locale.US, "GPS (%.4f, %.4f)", vp.latitude, vp.longitude);
+            alert.timestamp = vp.timestampMs;
             alert.transport = transport;
-            alert.reason = json.optString("reason", "Emergency SOS Alert");
-            alert.mapUrl = json.optString("mapUrl", "");
+            alert.reason = vp.reason;
+            alert.mapUrl = vp.safeMapUrl;
 
             dispatchAlertToUser(context, alert);
         } catch (Exception e) {
@@ -848,25 +853,31 @@ public class OfflineMeshSosManager {
         PendingIntent pi = PendingIntent.getActivity(context, (int) System.currentTimeMillis(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
 
-        Intent mapIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(alert.mapUrl));
-        PendingIntent mapPi = PendingIntent.getActivity(context, (int) System.currentTimeMillis() + 1, mapIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
+        String safeMapUrl = com.example.woshield.core.UnifiedLocationManager.isValidLatLng(alert.latitude, alert.longitude)
+                ? String.format(Locale.US, "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f", alert.latitude, alert.longitude)
+                : "";
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_shield_logo)
                 .setContentTitle("🚨 NEARBY EMERGENCY SOS DETECTED!")
-                .setContentText(alert.victimName + " is in danger nearby (" + alert.transport + ")")
+                .setContentText("A nearby WoShield user needs assistance (" + alert.transport + ")")
                 .setStyle(new NotificationCompat.BigTextStyle()
-                        .bigText("🚨 CITIZEN DISTRESS ALERT\nVictim: " + alert.victimName +
-                                "\nPhone: " + alert.victimPhone +
-                                "\nLocation: " + alert.locationName +
-                                "\nTransport: " + alert.transport + " (Offline Mesh)"))
+                        .bigText("🚨 NEARBY DISTRESS BEACON\n" +
+                                "Location: " + alert.locationName +
+                                "\nReason: " + alert.reason +
+                                "\nTransport: " + alert.transport))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
-                .setContentIntent(pi)
-                .addAction(R.drawable.ic_navigation, "🧭 Open Google Maps", mapPi);
+                .setContentIntent(pi);
+
+        if (!safeMapUrl.isEmpty()) {
+            Intent mapIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(safeMapUrl));
+            PendingIntent mapPi = PendingIntent.getActivity(context, (int) System.currentTimeMillis() + 1, mapIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0));
+            builder.addAction(R.drawable.ic_navigation, "🧭 Open Google Maps", mapPi);
+        }
 
         manager.notify((int) (System.currentTimeMillis() % 100000), builder.build());
     }
@@ -891,7 +902,7 @@ public class OfflineMeshSosManager {
             return user.getDisplayName();
         }
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        return prefs.getString("user_name", "SafeVaani Citizen");
+        return prefs.getString("user_name", "WoShield Citizen");
     }
 
     private static String getCachedUserPhone(Context context) {
@@ -900,6 +911,6 @@ public class OfflineMeshSosManager {
             return user.getPhoneNumber();
         }
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        return prefs.getString("user_phone", "+91 9529811731");
+        return prefs.getString("user_phone", "");
     }
 }

@@ -177,131 +177,39 @@ public class SurakshaService extends Service {
     private void processThreatDetected(String category, String keyword) {
         if (isRecording) return;
         isRecording = true;
-        Log.i(TAG, "Analysis Triggered: " + category + " [" + keyword + "]. Dispatching emergency pipeline.");
+        Log.i(TAG, "Analysis Triggered: " + category + " [" + keyword + "]. Dispatching immediate emergency pipeline.");
         stopListening();
 
-        EmergencyHelper.dispatchFullEmergency(
-                this,
-                "Voice SOS (Distress Voice Detected)",
-                "Acoustic Threat: " + category + " [" + keyword + "] • On-Device Voice Distress Recognized",
-                null,
-                new EmergencyHelper.EmergencyCallback() {
+        com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest request =
+                new com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest(
+                        "VOICE_AI_" + category,
+                        "Acoustic Threat: " + category + " [" + keyword + "]",
+                        null,
+                        null,
+                        0.0,
+                        0.0,
+                        0f,
+                        false,
+                        true
+                );
+
+        com.example.woshield.core.ServiceLocator.getInstance(this)
+                .getEmergencyDispatcher()
+                .dispatchEmergency(request, new com.example.woshield.emergency.EmergencyDispatchService.DispatchCallback() {
                     @Override
-                    public void onSuccess(double lat, double lon, int contactsNotified) {
-                        Log.d(TAG, "Voice SOS dispatched (" + contactsNotified + " SMS sent). Location: " + lat + ", " + lon);
+                    public void onDispatched(@NonNull com.example.woshield.emergency.EmergencyDispatchService.DispatchResult result) {
+                        Log.d(TAG, "Voice SOS dispatched immediately: " + result.statusSummary);
                         isRecording = false;
                         startListening();
                     }
 
                     @Override
-                    public void onError(String error) {
+                    public void onError(@NonNull String error) {
                         Log.w(TAG, "Voice SOS dispatch error: " + error);
                         isRecording = false;
                         startListening();
                     }
-                }
-        );
-    }
-
-    private void start10SecondRecording(String category, String keyword) {
-        audioFilePath = getExternalCacheDir().getAbsolutePath() + "/threat_audio_" + System.currentTimeMillis() + ".m4a";
-        mediaRecorder = new MediaRecorder();
-        mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC);
-        mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-        mediaRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-        mediaRecorder.setOutputFile(audioFilePath);
-
-        try {
-            mediaRecorder.prepare();
-            mediaRecorder.start();
-            isRecording = true;
-            Log.d(TAG, "Protocol: Capturing 10s audio evidence...");
-
-            mainHandler.postDelayed(() -> stopRecordingAndProcess(category, keyword), 10000);
-
-        } catch (IOException e) {
-            Log.e(TAG, "Recorder failed during protocol", e);
-            isRecording = false;
-            triggerEmergencyResponse(category, keyword, null);
-            startListening();
-        }
-    }
-
-    private void stopRecordingAndProcess(String category, String keyword) {
-        if (isRecording && mediaRecorder != null) {
-            try {
-                mediaRecorder.stop();
-                mediaRecorder.release();
-                mediaRecorder = null;
-                isRecording = false;
-                Log.d(TAG, "Protocol: Evidence captured. Processing alerts...");
-
-                uploadAndTrigger(category, keyword);
-
-            } catch (Exception e) {
-                Log.e(TAG, "Error stopping protocol recorder", e);
-                triggerEmergencyResponse(category, keyword, null);
-            } finally {
-                startListening();
-            }
-        }
-    }
-
-    private void uploadAndTrigger(String category, String keyword) {
-        CloudinaryHelper.uploadAudio(audioFilePath, new CloudinaryHelper.UploadResponse() {
-            @Override
-            public void onSuccess(String url) {
-                triggerEmergencyResponse(category, keyword, url);
-                deleteTempFile();
-            }
-
-            @Override
-            public void onError(String error) {
-                triggerEmergencyResponse(category, keyword, null);
-                deleteTempFile();
-            }
-        });
-    }
-
-    private void deleteTempFile() {
-        if (audioFilePath != null) {
-            File file = new File(audioFilePath);
-            if (file.exists()) file.delete();
-        }
-    }
-
-    private void triggerEmergencyResponse(String reason, String keyword, String audioUrl) {
-        EmergencyLocationHelper.fetchBestLocation(this, fusedLocationClient, location -> {
-            boolean hasLocation = location != null;
-            double lat = hasLocation ? location.getLatitude() : 0.0;
-            double lon = hasLocation ? location.getLongitude() : 0.0;
-
-            String message = EmergencyMessageFormatter.buildEmergencyMessage(
-                    "SAFEVAANI VOICE SHIELD ALERT!",
-                    reason,
-                    keyword,
-                    lat,
-                    lon,
-                    hasLocation,
-                    audioUrl
-            );
-
-            SmsHelper.SmsDispatchResult result = SmsHelper.sendEmergencyAlertToSavedContacts(this, message);
-            Log.d(TAG, "Protocol SMS result: queued=" + result.queuedCount + ", failed=" + result.failedCount
-                    + ", noContacts=" + result.noContacts + ", permMissing=" + result.permissionMissing);
-
-            if (databaseReference != null) {
-                SOSLog log = new SOSLog(
-                        String.valueOf(System.currentTimeMillis()),
-                        reason + (keyword != null ? " (" + keyword + ")" : ""),
-                        lat,
-                        lon,
-                        audioUrl != null ? audioUrl : ""
-                );
-                databaseReference.push().setValue(log)
-                        .addOnFailureListener(e -> Log.e(TAG, "Failed to log Voice Shield alert", e));
-            }
-        });
+                });
     }
 
     private void initializeSpeechRecognizer() {
@@ -353,11 +261,16 @@ public class SurakshaService extends Service {
     }
 
     private void processSpeechResults(ArrayList<String> matches) {
+        voiceAI.updateConfig(com.example.woshield.voice.VoiceProtectionConfig.fromPreferences(this));
+        long now = System.currentTimeMillis();
         for (String match : matches) {
-            String category = voiceAI.getThreatCategory(match);
-            if (category != null) {
-                String keyword = voiceAI.getMatchingKeyword(match);
-                processThreatDetected(category, keyword != null ? keyword : "N/A");
+            com.example.woshield.voice.VoicePredictionResult prediction =
+                    voiceAI.analyzeTranscript(match, now, EmergencyHelper.isSosDispatching());
+            Log.d(TAG, "Suraksha AI prediction: " + prediction.explanation);
+            if (prediction.detected && !prediction.suppressedByManualSosPriority) {
+                processThreatDetected(
+                        prediction.threatCategory != null ? prediction.threatCategory : "EMERGENCY",
+                        prediction.matchedPhrase != null ? prediction.matchedPhrase : "N/A");
                 break;
             }
         }
@@ -395,9 +308,9 @@ public class SurakshaService extends Service {
 
     private void updateDefaultNotification() {
         Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("Voice Shield Active")
-                .setContentText("Monitoring for threats...")
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("WoShield Voice Shield Active")
+                .setContentText("Microphone listening with on-device distress detection.")
+                .setSmallIcon(R.drawable.ic_shield_logo)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build();
         startForeground(1, notification);

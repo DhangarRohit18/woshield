@@ -123,37 +123,35 @@ public class LoginActivity extends AppCompatActivity {
             return;
         }
 
-        Toast.makeText(this, "Fetching location & sending Offline SOS...", Toast.LENGTH_SHORT).show();
-        EmergencyLocationHelper.fetchBestLocation(this, fusedLocationClient, this::sendOfflineAlerts);
-    }
+        Toast.makeText(this, "Dispatching Offline SOS via EmergencyDispatcher...", Toast.LENGTH_SHORT).show();
+        com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest req =
+                com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest.quickSos(
+                        "OFFLINE_LOCKSCREEN_SOS",
+                        "Offline SOS triggered from Login Screen"
+                );
+        com.example.woshield.core.ServiceLocator.getInstance(this)
+                .getEmergencyDispatcher()
+                .dispatchEmergency(req, new com.example.woshield.emergency.EmergencyDispatchService.DispatchCallback() {
+                    @Override
+                    public void onDispatched(@NonNull com.example.woshield.emergency.EmergencyDispatchService.DispatchResult result) {
+                        runOnUiThread(() -> {
+                            if (result.smsPermissionMissing) {
+                                Toast.makeText(LoginActivity.this, "SMS permission denied. Cannot send SOS.", Toast.LENGTH_SHORT).show();
+                            } else if (result.noContactsSaved) {
+                                Toast.makeText(LoginActivity.this, "No emergency contacts found locally!", Toast.LENGTH_LONG).show();
+                            } else if (result.smsQueuedCount > 0) {
+                                Toast.makeText(LoginActivity.this, "Offline SOS dispatched to " + result.smsQueuedCount + " contact(s)!", Toast.LENGTH_LONG).show();
+                            } else {
+                                Toast.makeText(LoginActivity.this, result.statusSummary, Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
 
-    private void sendOfflineAlerts(Location location) {
-        boolean hasLocation = location != null;
-        double lat = hasLocation ? location.getLatitude() : 0.0;
-        double lon = hasLocation ? location.getLongitude() : 0.0;
-
-        String message = EmergencyMessageFormatter.buildEmergencyMessage(
-                "OFFLINE EMERGENCY ALERT!",
-                "Offline SOS Triggered",
-                null,
-                lat,
-                lon,
-                hasLocation,
-                null
-        );
-
-        SmsHelper.SmsDispatchResult result = SmsHelper.sendEmergencyAlertToSavedContacts(this, message);
-        runOnUiThread(() -> {
-            if (result.permissionMissing) {
-                Toast.makeText(this, "SMS permission denied. Cannot send SOS.", Toast.LENGTH_SHORT).show();
-            } else if (result.noContacts) {
-                Toast.makeText(this, "No emergency contacts found locally!", Toast.LENGTH_LONG).show();
-            } else if (result.hasQueuedAny()) {
-                Toast.makeText(this, "Offline SOS sent to " + result.queuedCount + " contact(s)!", Toast.LENGTH_LONG).show();
-            } else {
-                Toast.makeText(this, "Failed to send Offline SOS. Check SIM/network.", Toast.LENGTH_LONG).show();
-            }
-        });
+                    @Override
+                    public void onError(@NonNull String errorMessage) {
+                        runOnUiThread(() -> Toast.makeText(LoginActivity.this, "Failed to dispatch Offline SOS: " + errorMessage, Toast.LENGTH_LONG).show());
+                    }
+                });
     }
 
     private boolean checkPermissions() {

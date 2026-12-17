@@ -25,8 +25,8 @@ public class GroqSafetyService {
     private static final String BASE_URL = "https://api.groq.com/openai/";
     private static final String TAG = "GroqSafetyService";
 
-    // User-provided Groq API Key (Replace with your actual key or configure via BuildConfig)
-    public static final String API_KEY = "YOUR_GROQ_API_KEY";
+    // Read optional dev key from BuildConfig (configured in local.properties, never hardcoded)
+    public static final String API_KEY = BuildConfig.GROQ_API_KEY;
 
     // Verified supported Groq production models
     public static final String PRIMARY_MODEL = "llama-3.3-70b-versatile";
@@ -34,11 +34,11 @@ public class GroqSafetyService {
     public static final String TERTIARY_MODEL = "gemma2-9b-it";
 
     public static final String SYSTEM_SAFETY_PROMPT =
-            "You are SafeVaani's AI Safety Companion — an expert in personal, urban, and night-time safety for everyday commuters, travelers, students, families, seniors, and shift workers in India. " +
+            "You are WoShield's AI Safety Companion — an expert in personal, urban, and night-time safety for everyday commuters, travelers, students, families, seniors, and shift workers in India. " +
             "Provide calm, clear, reassuring, and practical personal safety advice. " +
             "Provide actionable steps for staying safe, de-escalating tense encounters, navigating safe corridors, and reaching safe locations. " +
             "If someone is in immediate danger, advise them to call emergency services (112 National Emergency, 100 Police, or 108 Ambulance; plus specialized helplines such as 14567 Senior Citizen, 1098 Child/Student, or 1091 Support), reach a crowded well-lit public space, and alert trusted family. " +
-            "Keep answers concise, actionable, and empowering.";
+            "Emergency dispatch always takes priority over chat responses. Keep answers concise, actionable, and empowering.";
 
     private static Handler getMainHandler() {
         return new Handler(Looper.getMainLooper());
@@ -51,12 +51,16 @@ public class GroqSafetyService {
 
     private static GroqApiService createApiClient() {
         HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
-        logging.setLevel(HttpLoggingInterceptor.Level.BODY);
+        logging.setLevel(BuildConfig.DEBUG ? HttpLoggingInterceptor.Level.BASIC : HttpLoggingInterceptor.Level.NONE);
+
+        String baseUrl = (BuildConfig.AI_PROXY_BASE_URL != null && !BuildConfig.AI_PROXY_BASE_URL.trim().isEmpty())
+                ? BuildConfig.AI_PROXY_BASE_URL.trim()
+                : BASE_URL;
 
         OkHttpClient client = new OkHttpClient.Builder()
                 .addInterceptor(chain -> chain.proceed(
                         chain.request().newBuilder()
-                                .header("User-Agent", "SafeVaaniApp/1.0 (Android; GroqAI)")
+                                .header("User-Agent", "WoShieldApp/1.0 (Android)")
                                 .build()
                 ))
                 .addInterceptor(logging)
@@ -65,7 +69,7 @@ public class GroqSafetyService {
                 .build();
 
         Retrofit retrofit = new Retrofit.Builder()
-                .baseUrl(BASE_URL)
+                .baseUrl(baseUrl)
                 .client(client)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build();
@@ -79,9 +83,10 @@ public class GroqSafetyService {
     public static void getChatResponse(List<GroqChatRequest.Message> conversation, SafetyChatCallback callback) {
         String lastUserQuery = extractLastUserQuery(conversation);
 
-        // If no custom key is configured, immediately provide the intelligent local safety response
-        if (API_KEY == null || API_KEY.trim().isEmpty() || API_KEY.equals("YOUR_GROQ_API_KEY") || !API_KEY.startsWith("gsk_")) {
-            getMainHandler().postDelayed(() -> callback.onResponse(generateIntelligentSafetyResponse(lastUserQuery)), 600);
+        boolean hasProxy = BuildConfig.AI_PROXY_BASE_URL != null && !BuildConfig.AI_PROXY_BASE_URL.trim().isEmpty();
+        boolean hasDirectKey = API_KEY != null && !API_KEY.trim().isEmpty() && API_KEY.startsWith("gsk_");
+        if (!hasProxy && !hasDirectKey) {
+            getMainHandler().post(() -> callback.onResponse(generateIntelligentSafetyResponse(lastUserQuery)));
             return;
         }
 

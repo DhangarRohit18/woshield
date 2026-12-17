@@ -22,6 +22,7 @@ import android.preference.PreferenceManager;
 import android.telephony.SmsManager;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -309,47 +310,31 @@ public class BuzzerTimerService extends Service {
 
     private void dispatchEmergencySOS() {
         Context appContext = getApplicationContext();
-
-        EmergencyHelper.dispatchSOS(appContext, null, "buzzer_siren", new EmergencyHelper.EmergencyCallback() {
-            @Override
-            public void onSuccess(double lat, double lon, int contactsNotified) {
-                Log.d(TAG, "EmergencyHelper SOS successfully dispatched to " + contactsNotified + " contacts.");
-            }
-
-            @Override
-            public void onError(String error) {
-                Log.e(TAG, "EmergencyHelper SOS dispatch failed: " + error + "; executing fallback direct SMS.");
-                fallbackDirectSms();
-            }
-        });
-    }
-
-    private void fallbackDirectSms() {
-        List<String> emergencyNumbers = loadEmergencyContacts();
-        if (emergencyNumbers.isEmpty()) {
-            Log.w(TAG, "No emergency contacts configured for fallback SMS.");
-            return;
-        }
-
-        try {
-            EmergencyLocationHelper.fetchBestLocation(this, fusedLocationClient, location -> {
-                boolean hasLocation = location != null;
-                double lat = hasLocation ? location.getLatitude() : 0.0;
-                double lon = hasLocation ? location.getLongitude() : 0.0;
-                String message = EmergencyMessageFormatter.buildEmergencyMessage(
-                        "EMERGENCY ALERT!",
-                        "Safety Timer Expired",
+        com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest req =
+                new com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest(
+                        "BUZZER_COUNTDOWN_SOS",
+                        "Emergency Buzzer Countdown Expired",
+                        "buzzer_siren",
                         null,
-                        lat,
-                        lon,
-                        hasLocation,
-                        null
+                        0.0,
+                        0.0,
+                        0f,
+                        false,
+                        true
                 );
-                SmsHelper.sendEmergencyAlertToSavedContacts(this, message);
-            });
-        } catch (Exception se) {
-            Log.e(TAG, "Error during fallback SMS", se);
-        }
+        com.example.woshield.core.ServiceLocator.getInstance(appContext)
+                .getEmergencyDispatcher()
+                .dispatchEmergency(req, new com.example.woshield.emergency.EmergencyDispatchService.DispatchCallback() {
+                    @Override
+                    public void onDispatched(@NonNull com.example.woshield.emergency.EmergencyDispatchService.DispatchResult result) {
+                        Log.d(TAG, "Buzzer SOS dispatched via authoritative EmergencyDispatcher: " + result.statusSummary);
+                    }
+
+                    @Override
+                    public void onError(@NonNull String errorMessage) {
+                        Log.e(TAG, "Buzzer SOS dispatch error: " + errorMessage);
+                    }
+                });
     }
 
     private List<String> loadEmergencyContacts() {

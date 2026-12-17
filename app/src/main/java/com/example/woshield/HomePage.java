@@ -320,26 +320,11 @@ public class HomePage extends AppCompatActivity {
 
     private void setupBottomNavigation() {
         if (bottomNavigationView == null) return;
-
-        bottomNavigationView.setOnItemSelectedListener(item -> {
-            int id = item.getItemId();
-            if (id == R.id.nav_home) {
-                return true;
-            } else if (id == R.id.nav_journey) {
-                startActivity(new Intent(this, NightPlanActivity.class));
-                return true;
-            } else if (id == R.id.nav_circle) {
-                startActivity(new Intent(this, FamilyDashboardActivity.class));
-                return true;
-            } else if (id == R.id.nav_community) {
-                startActivity(new Intent(this, Nearby_Safe.class));
-                return true;
-            } else if (id == R.id.nav_profile) {
-                startActivity(new Intent(this, ProfileActivity.class));
-                return true;
-            }
-            return false;
-        });
+        com.example.woshield.ui.components.BottomNavController.bind(
+                this,
+                bottomNavigationView,
+                R.id.nav_home
+        );
     }
 
     private void updateEmergencyContactsCount() {
@@ -654,135 +639,107 @@ public class HomePage extends AppCompatActivity {
     }
 
     private void stopSOSRecordingAndProcess() {
+        String capturedPath = null;
         if (sosRecorder != null) {
             try {
                 if (System.currentTimeMillis() - recordingStartTime > 1000) {
                     sosRecorder.stop();
-                    tvSosStatus.setText("Securing Audio Evidence...");
-                    if (progressSos != null) progressSos.setVisibility(View.VISIBLE);
-                    uploadAudioToCloudinary();
+                    capturedPath = sosAudioPath;
                 } else {
                     deleteFailedRecording();
-                    tvSosStatus.setText("Quick Tap Detected");
-                    startSOSProcess(null);
                 }
             } catch (RuntimeException e) {
                 Log.e(TAG, "Stop failed", e);
                 deleteFailedRecording();
-                startSOSProcess(null);
             } finally {
                 sosRecorder.release();
                 sosRecorder = null;
             }
         }
+        // Always dispatch SOS immediately; never block on evidence upload
+        startSOSProcess(capturedPath);
     }
 
-    private void uploadAudioToCloudinary() {
+    private void startSOSProcess(String optionalAudioPath) {
+        if (isSosProcessing) {
+            return;
+        }
         isSosProcessing = true;
-        CloudinaryHelper.uploadAudio(sosAudioPath, new CloudinaryHelper.UploadResponse() {
+        runOnUiThread(() -> {
+            if (progressSos != null) progressSos.setVisibility(View.VISIBLE);
+            tvSosStatus.setText("Dispatching Emergency SOS...");
+        });
+
+        com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest request =
+                new com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest(
+                        optionalAudioPath != null ? "MANUAL_HOLD_SOS" : "MANUAL_QUICK_SOS",
+                        optionalAudioPath != null ? "Manual Hold SOS (Audio Evidence Captured)" : "Quick SOS Triggered",
+                        activePendingCheckInId,
+                        optionalAudioPath,
+                        0.0,
+                        0.0,
+                        0f,
+                        false,
+                        true
+                );
+
+        com.example.woshield.core.ServiceLocator.getInstance(this)
+                .getEmergencyDispatcher()
+                .dispatchEmergency(request, new com.example.woshield.emergency.EmergencyDispatchService.DispatchCallback() {
+                    @Override
+                    public void onDispatched(@NonNull com.example.woshield.emergency.EmergencyDispatchService.DispatchResult result) {
+                        if (optionalAudioPath != null) {
+                            uploadEvidenceAsyncAfterSos(optionalAudioPath, result.alertId);
+                        }
+                        runOnUiThread(() -> {
+                            if (progressSos != null) progressSos.setVisibility(View.GONE);
+                            if (result.duplicateSuppressed) {
+                                tvSosStatus.setText("SOS Already Dispatched");
+                            } else {
+                                tvSosStatus.setText("✅ SOS ALERT DISPATCHED");
+                                Toast.makeText(HomePage.this, result.statusSummary, Toast.LENGTH_LONG).show();
+                            }
+                            handler.postDelayed(() -> {
+                                isSosProcessing = false;
+                                if (!isFinishing() && !isDestroyed()) {
+                                    tvSosStatus.setText(R.string.sos_tap_hold_hint);
+                                }
+                            }, 4000);
+                        });
+                    }
+
+                    @Override
+                    public void onError(@NonNull String errorMessage) {
+                        runOnUiThread(() -> {
+                            if (progressSos != null) progressSos.setVisibility(View.GONE);
+                            isSosProcessing = false;
+                            tvSosStatus.setText(R.string.sos_tap_hold_hint);
+                            Toast.makeText(HomePage.this, "SOS Warning: " + errorMessage, Toast.LENGTH_LONG).show();
+                        });
+                    }
+                });
+    }
+
+    private void uploadEvidenceAsyncAfterSos(String audioPath, String alertId) {
+        if (audioPath == null || audioPath.trim().isEmpty()) return;
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        if (!prefs.getBoolean("evidence_upload_consent", true)) {
+            return;
+        }
+        CloudinaryHelper.uploadAudio(audioPath, new CloudinaryHelper.UploadResponse() {
             @Override
             public void onSuccess(String url) {
-                startSOSProcess(url);
+                FirebaseUser currentUser = mAuth.getCurrentUser();
+                if (currentUser != null && alertId != null) {
+                    mDatabase.child("emergencyAlerts").child(alertId).child("evidenceRef").setValue(url);
+                }
             }
 
             @Override
             public void onError(String error) {
-                Log.e(TAG, "Audio upload error: " + error);
-                startSOSProcess(null);
+                Log.w(TAG, "Post-SOS async audio upload skipped/failed: " + error);
             }
         });
-    }
-
-    private void startSOSProcess(String audioUrl) {
-        isSosProcessing = true;
-        runOnUiThread(() -> {
-            if (progressSos != null) progressSos.setVisibility(View.VISIBLE);
-            tvSosStatus.setText("Acquiring GPS Location...");
-        });
-
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            finalizeSOS(0, 0, audioUrl);
-            return;
-        }
-
-        fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
-                .addOnSuccessListener(location -> {
-                    if (location != null) {
-                        finalizeSOS(location.getLatitude(), location.getLongitude(), audioUrl);
-                    } else {
-                        // Fallback to getLastLocation
-                        fusedLocationClient.getLastLocation().addOnSuccessListener(lastLoc -> {
-                            if (lastLoc != null) {
-                                finalizeSOS(lastLoc.getLatitude(), lastLoc.getLongitude(), audioUrl);
-                            } else {
-                                finalizeSOS(0, 0, audioUrl);
-                            }
-                        }).addOnFailureListener(e -> finalizeSOS(0, 0, audioUrl));
-                    }
-                })
-                .addOnFailureListener(e -> finalizeSOS(0, 0, audioUrl));
-    }
-
-    private void finalizeSOS(double lat, double lon, String audioUrl) {
-        logSOSWithLocation(lat, lon, audioUrl);
-        sendEmergencyAlerts(lat, lon, audioUrl);
-
-        runOnUiThread(() -> {
-            if (progressSos != null) progressSos.setVisibility(View.GONE);
-            tvSosStatus.setText("✅ SOS ALERT DISPATCHED");
-            Toast.makeText(HomePage.this, "Emergency Alert Dispatched Successfully!", Toast.LENGTH_LONG).show();
-
-            // Reset after 4 seconds
-            handler.postDelayed(() -> {
-                isSosProcessing = false;
-                if (!isFinishing() && !isDestroyed()) {
-                    tvSosStatus.setText(R.string.sos_tap_hold_hint);
-                }
-            }, 4000);
-        });
-    }
-
-    private void logSOSWithLocation(double lat, double lon, String audioUrl) {
-        FirebaseUser user = mAuth.getCurrentUser();
-        String userId = (user != null) ? user.getUid() : DemoDataSeeder.DEMO_UID;
-        String timestamp = String.valueOf(System.currentTimeMillis());
-
-        SOSLog log = new SOSLog(timestamp, audioUrl != null ? "Manual SOS with Audio Evidence" : "Quick SOS Triggered", lat, lon, audioUrl != null ? audioUrl : "");
-
-        // 1. Write to user-scoped alerts path: alerts/{userId}
-        mDatabase.child("alerts").child(userId).push().setValue(log)
-                .addOnSuccessListener(aVoid -> Log.d(TAG, "Alert logged to alerts/" + userId))
-                .addOnFailureListener(e -> Log.e(TAG, "Alert log failed", e));
-
-        // 2. Also write to emergency_logs root path for backward compatibility with SOSLogActivity
-        mDatabase.child("emergency_logs").push().setValue(log)
-                .addOnSuccessListener(aVoid -> Log.d(TAG, "Alert logged to emergency_logs"))
-                .addOnFailureListener(e -> Log.e(TAG, "Emergency logs push failed", e));
-    }
-
-    private void sendEmergencyAlerts(double lat, double lon, String audioUrl) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        String contactsJson = prefs.getString("emergency_contacts", "[]");
-
-        String mapsLink = (lat != 0) ? "https://maps.google.com/?q=" + lat + "," + lon : "Location unavailable (GPS offline)";
-        String message = "🚨 WOSHIELD EMERGENCY SOS! 🚨\nI am in danger! Immediate assistance needed!\nLocation: " + mapsLink;
-        if (audioUrl != null && !audioUrl.isEmpty()) {
-            message += "\nVoice Evidence: " + audioUrl;
-        }
-
-        try {
-            JSONArray array = new JSONArray(contactsJson);
-            if (array.length() == 0) {
-                runOnUiThread(() -> Toast.makeText(HomePage.this, "No emergency contacts configured!", Toast.LENGTH_LONG).show());
-                return;
-            }
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject contact = array.getJSONObject(i);
-                SmsHelper.sendSMS(this, contact.getString("number"), message);
-            }
-        } catch (JSONException e) {
-            Log.e(TAG, "Error parsing contacts for alert", e);
-        }
     }
 
     private void deleteFailedRecording() {

@@ -66,10 +66,14 @@ public class SmsHelper {
         return EmergencyMessageFormatter.extractValidNumbers(contactsJson);
     }
 
-    /**
-     * Dispatches an emergency alert message to all saved deduplicated contacts and reports counts.
-     */
     public static SmsDispatchResult sendEmergencyAlertToSavedContacts(Context context, String message) {
+        return sendEmergencyAlertToSavedContacts(context, message, null);
+    }
+
+    /**
+     * Dispatches an emergency alert message to all saved deduplicated contacts with optional alertId correlation.
+     */
+    public static SmsDispatchResult sendEmergencyAlertToSavedContacts(Context context, String message, String alertId) {
         if (!hasSmsPermission(context)) {
             Log.e(TAG, "SEND_SMS permission is not granted");
             return new SmsDispatchResult(0, 0, 0, true, false);
@@ -84,7 +88,7 @@ public class SmsHelper {
         int queued = 0;
         int failed = 0;
         for (String number : numbers) {
-            if (sendSMS(context, number, message)) {
+            if (sendSMS(context, number, message, alertId)) {
                 queued++;
             } else {
                 failed++;
@@ -97,6 +101,13 @@ public class SmsHelper {
      * Sends a single or multipart SMS to a normalized recipient number with sent/delivery tracking.
      */
     public static boolean sendSMS(Context context, String phoneNumber, String message) {
+        return sendSMS(context, phoneNumber, message, null);
+    }
+
+    /**
+     * Sends a single or multipart SMS with alertId attached to status PendingIntents.
+     */
+    public static boolean sendSMS(Context context, String phoneNumber, String message, String alertId) {
         if (context == null || message == null || message.trim().isEmpty()) {
             Log.e(TAG, "Context or message is missing");
             return false;
@@ -130,16 +141,16 @@ public class SmsHelper {
                 ArrayList<PendingIntent> deliveryIntents = new ArrayList<>(parts.size());
                 for (int i = 0; i < parts.size(); i++) {
                     sentIntents.add(createStatusPendingIntent(
-                            context, SmsStatusReceiver.ACTION_SMS_SENT, normalizedNumber, i, parts.size()));
+                            context, SmsStatusReceiver.ACTION_SMS_SENT, normalizedNumber, i, parts.size(), alertId));
                     deliveryIntents.add(createStatusPendingIntent(
-                            context, SmsStatusReceiver.ACTION_SMS_DELIVERED, normalizedNumber, i, parts.size()));
+                            context, SmsStatusReceiver.ACTION_SMS_DELIVERED, normalizedNumber, i, parts.size(), alertId));
                 }
                 smsManager.sendMultipartTextMessage(normalizedNumber, null, parts, sentIntents, deliveryIntents);
             } else {
                 PendingIntent sentIntent = createStatusPendingIntent(
-                        context, SmsStatusReceiver.ACTION_SMS_SENT, normalizedNumber, 0, 1);
+                        context, SmsStatusReceiver.ACTION_SMS_SENT, normalizedNumber, 0, 1, alertId);
                 PendingIntent deliveryIntent = createStatusPendingIntent(
-                        context, SmsStatusReceiver.ACTION_SMS_DELIVERED, normalizedNumber, 0, 1);
+                        context, SmsStatusReceiver.ACTION_SMS_DELIVERED, normalizedNumber, 0, 1, alertId);
                 smsManager.sendTextMessage(normalizedNumber, null, parts.get(0), sentIntent, deliveryIntent);
             }
 
@@ -174,13 +185,17 @@ public class SmsHelper {
             String action,
             String recipient,
             int partIndex,
-            int totalParts) {
+            int totalParts,
+            String alertId) {
         Intent intent = new Intent(context, SmsStatusReceiver.class);
         intent.setAction(action);
         intent.setPackage(context.getPackageName());
         intent.putExtra(SmsStatusReceiver.EXTRA_RECIPIENT, recipient);
         intent.putExtra(SmsStatusReceiver.EXTRA_PART_INDEX, partIndex);
         intent.putExtra(SmsStatusReceiver.EXTRA_TOTAL_PARTS, totalParts);
+        if (alertId != null && !alertId.isEmpty()) {
+            intent.putExtra(SmsStatusReceiver.EXTRA_ALERT_ID, alertId);
+        }
 
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

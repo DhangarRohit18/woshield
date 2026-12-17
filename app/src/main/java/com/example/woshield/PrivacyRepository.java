@@ -50,10 +50,10 @@ public class PrivacyRepository {
         this.auth = FirebaseAuth.getInstance();
     }
 
-    @NonNull
+    @Nullable
     public String getCurrentUserId() {
         FirebaseUser user = auth.getCurrentUser();
-        return user != null ? user.getUid() : DemoDataSeeder.DEMO_UID;
+        return user != null ? user.getUid() : null;
     }
 
     // =========================================================

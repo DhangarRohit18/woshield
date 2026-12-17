@@ -215,6 +215,7 @@ public class FamilyCircleRepository {
                             invitation.getRecipientPhone(),
                             invitation.getPermissions()
                     );
+                    memberRecord.setInvitationId(inviteId);
                     rootRef.child(NODE_CIRCLE_MEMBERS).child(senderUid).child(myUid).setValue(memberRecord);
 
                     // 3. Establish my protected ward record (I monitor sender)

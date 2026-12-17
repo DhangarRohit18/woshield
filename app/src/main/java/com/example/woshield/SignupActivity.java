@@ -81,25 +81,24 @@ public class SignupActivity extends AppCompatActivity {
     }
 
     private void sendEmergencySms() {
-        String message = EmergencyMessageFormatter.buildEmergencyMessage(
-                "SHAKE EMERGENCY ALERT!",
-                "Emergency Shake Triggered",
-                null,
-                0.0,
-                0.0,
-                false,
-                null
-        );
-        SmsHelper.SmsDispatchResult result = SmsHelper.sendEmergencyAlertToSavedContacts(this, message);
-        if (result.permissionMissing) {
-            Toast.makeText(this, "Grant SMS permission to send shake alerts", Toast.LENGTH_SHORT).show();
-        } else if (result.noContacts) {
-            Toast.makeText(this, "No emergency contacts saved yet", Toast.LENGTH_SHORT).show();
-        } else if (result.hasQueuedAny()) {
-            Toast.makeText(this, "Emergency SMS sent to " + result.queuedCount + " contact(s)!", Toast.LENGTH_SHORT).show();
-        } else {
-            Toast.makeText(this, "Failed to send SMS", Toast.LENGTH_SHORT).show();
-        }
+        com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest req =
+                com.example.woshield.emergency.EmergencyDispatchService.EmergencyRequest.quickSos(
+                        "SHAKE_EMERGENCY_SOS",
+                        "Emergency Shake Triggered"
+                );
+        com.example.woshield.core.ServiceLocator.getInstance(this)
+                .getEmergencyDispatcher()
+                .dispatchEmergency(req, new com.example.woshield.emergency.EmergencyDispatchService.DispatchCallback() {
+                    @Override
+                    public void onDispatched(@NonNull com.example.woshield.emergency.EmergencyDispatchService.DispatchResult result) {
+                        runOnUiThread(() -> Toast.makeText(SignupActivity.this, result.statusSummary, Toast.LENGTH_SHORT).show());
+                    }
+
+                    @Override
+                    public void onError(@NonNull String errorMessage) {
+                        runOnUiThread(() -> Toast.makeText(SignupActivity.this, "Failed to send SMS: " + errorMessage, Toast.LENGTH_SHORT).show());
+                    }
+                });
     }
 
     @Override

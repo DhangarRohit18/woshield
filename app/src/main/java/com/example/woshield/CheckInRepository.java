@@ -42,10 +42,10 @@ public class CheckInRepository {
         this.auth = FirebaseAuth.getInstance();
     }
 
-    @NonNull
+    @Nullable
     private String getCurrentUserId() {
         FirebaseUser user = auth.getCurrentUser();
-        return user != null ? user.getUid() : DemoDataSeeder.DEMO_UID;
+        return user != null ? user.getUid() : null;
     }
 
     private DatabaseReference getUserCheckInsRef(String uid) {

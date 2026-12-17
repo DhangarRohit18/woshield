@@ -15,28 +15,37 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 
+import com.example.woshield.core.ServiceLocator;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationCallback;
 import com.google.android.gms.location.LocationRequest;
 import com.google.android.gms.location.LocationResult;
 import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
 import com.google.android.gms.maps.CameraUpdateFactory;
 import com.google.android.gms.maps.GoogleMap;
 import com.google.android.gms.maps.OnMapReadyCallback;
 import com.google.android.gms.maps.SupportMapFragment;
 import com.google.android.gms.maps.model.LatLng;
-import com.google.android.gms.maps.model.MarkerOptions;
-import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+
 public class WalkWithMeActivity extends AppCompatActivity implements OnMapReadyCallback {
+
+    private static final long DEFAULT_SESSION_DURATION_MS = 60L * 60L * 1000L;
 
     private GoogleMap mMap;
     private FusedLocationProviderClient fusedLocationClient;
     private LocationCallback locationCallback;
     private DatabaseReference mDatabase;
+    private PrivacyRepository privacyRepository;
     private String userId;
+    private String activeSessionId;
+    private long sessionExpiresAt;
 
     private Button btnStart, btnStop;
     private TextView tvStatus;
@@ -51,13 +60,22 @@ public class WalkWithMeActivity extends AppCompatActivity implements OnMapReadyC
         btnStop = findViewById(R.id.btnStopSharing);
         tvStatus = findViewById(R.id.tvStatus);
 
+        userId = ServiceLocator.getInstance(this).getAuthService().getCurrentUid();
+        if (userId == null || userId.trim().isEmpty()) {
+            Toast.makeText(this, "Sign in required to share live location", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
         mDatabase = FirebaseDatabase.getInstance().getReference("LiveLocations");
-        userId = FirebaseAuth.getInstance().getUid();
+        privacyRepository = new PrivacyRepository();
 
         SupportMapFragment mapFragment = (SupportMapFragment) getSupportFragmentManager()
                 .findFragmentById(R.id.walkMap);
-        mapFragment.getMapAsync(this);
+        if (mapFragment != null) {
+            mapFragment.getMapAsync(this);
+        }
 
         btnStart.setOnClickListener(v -> startLocationUpdates());
         btnStop.setOnClickListener(v -> stopLocationUpdates());
@@ -81,46 +99,104 @@ public class WalkWithMeActivity extends AppCompatActivity implements OnMapReadyC
     }
 
     private void startLocationUpdates() {
+        if (userId == null) {
+            Toast.makeText(this, "Sign in required before sharing", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 1);
             return;
         }
 
-        LocationRequest locationRequest = LocationRequest.create();
-        locationRequest.setInterval(5000);
-        locationRequest.setFastestInterval(2000);
-        locationRequest.setPriority(LocationRequest.PRIORITY_HIGH_ACCURACY);
+        LocationRequest locationRequest = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000)
+                .setMinUpdateIntervalMillis(2000)
+                .build();
 
-        fusedLocationClient.requestLocationUpdates(locationRequest, locationCallback, null);
+        fusedLocationClient.requestLocationUpdates(locationRequest, locationCallback, getMainLooper());
         isSharing = true;
+        sessionExpiresAt = System.currentTimeMillis() + DEFAULT_SESSION_DURATION_MS;
         btnStart.setVisibility(View.GONE);
         btnStop.setVisibility(View.VISIBLE);
-        tvStatus.setText("Status: Sharing Live Location...");
-        Toast.makeText(this, "Live Location Sharing Started", Toast.LENGTH_SHORT).show();
+        tvStatus.setText("Status: Active temporary sharing (Family Circle • 60 min limit)");
+        Toast.makeText(this, "Live Location Sharing Started (1 hour max)", Toast.LENGTH_SHORT).show();
 
-        // Share Link via SMS/WhatsApp
-        String shareLink = "https://woshield-app.firebaseapp.com/track/" + userId;
+        privacyRepository.startSharingSession(
+                "Walk With Me Live Session",
+                DEFAULT_SESSION_DURATION_MS,
+                new ArrayList<>(),
+                new ArrayList<>(),
+                new PrivacyRepository.PrivacyCallback<SharingSession>() {
+                    @Override
+                    public void onSuccess(SharingSession result) {
+                        if (result != null) {
+                            activeSessionId = result.getSessionId();
+                        }
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        // Local location update continues while audit session retry runs on next toggle.
+                    }
+                }
+        );
+
         Intent shareIntent = new Intent(Intent.ACTION_SEND);
         shareIntent.setType("text/plain");
-        shareIntent.putExtra(Intent.EXTRA_TEXT, "I feel unsafe. Track my live location here: " + shareLink);
-        startActivity(Intent.createChooser(shareIntent, "Share with Trusted Contact"));
+        shareIntent.putExtra(Intent.EXTRA_TEXT, "I started a WoShield Walk With Me live session. Authorized Family Circle members can track my status in WoShield.");
+        startActivity(Intent.createChooser(shareIntent, "Notify Trusted Contact"));
     }
 
     private void stopLocationUpdates() {
-        fusedLocationClient.removeLocationUpdates(locationCallback);
-        mDatabase.child(userId).removeValue();
+        if (fusedLocationClient != null && locationCallback != null) {
+            fusedLocationClient.removeLocationUpdates(locationCallback);
+        }
+        if (mDatabase != null && userId != null) {
+            mDatabase.child(userId).removeValue();
+        }
+        if (privacyRepository != null) {
+            if (activeSessionId != null) {
+                privacyRepository.revokeSharingSession(activeSessionId, new PrivacyRepository.PrivacyCallback<Void>() {
+                    @Override
+                    public void onSuccess(Void result) {}
+
+                    @Override
+                    public void onError(String error) {}
+                });
+                activeSessionId = null;
+            } else {
+                privacyRepository.logPrivacyEvent(
+                        PrivacyActivityLog.TYPE_SHARING_REVOKED,
+                        "Walk With Me Stopped",
+                        "User manually ended live Walk With Me location sharing.",
+                        PrivacyActivityLog.SEVERITY_INFO
+                );
+            }
+        }
         isSharing = false;
         btnStart.setVisibility(View.VISIBLE);
         btnStop.setVisibility(View.GONE);
-        tvStatus.setText("Status: Inactive");
+        tvStatus.setText("Status: Inactive (No location shared)");
         Toast.makeText(this, "Location Sharing Stopped", Toast.LENGTH_SHORT).show();
     }
 
     private void updateFirebaseLocation(Location location) {
-        if (userId != null) {
-            LatLng latLng = new LatLng(location.getLatitude(), location.getLongitude());
-            mDatabase.child(userId).setValue(latLng);
-            mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, 15f));
+        if (userId != null && location != null && isSharing) {
+            if (sessionExpiresAt > 0 && System.currentTimeMillis() > sessionExpiresAt) {
+                stopLocationUpdates();
+                return;
+            }
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("latitude", location.getLatitude());
+            payload.put("longitude", location.getLongitude());
+            payload.put("accuracyMeters", location.getAccuracy());
+            payload.put("updatedAt", System.currentTimeMillis());
+            payload.put("expiresAt", sessionExpiresAt);
+            payload.put("sharingActive", true);
+            mDatabase.child(userId).setValue(payload);
+            if (mMap != null) {
+                LatLng latLng = new LatLng(location.getLatitude(), location.getLongitude());
+                mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, 15f));
+            }
         }
     }
 

@@ -26,12 +26,35 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:text="Safety Assistant"
+            android:text="WoShield Safety Companion"
             android:textColor="@color/midnight_slate"
             android:textSize="18sp"
             android:fontFamily="sans-serif-medium" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnChatQuickSos"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginEnd="8dp"
+            android:text="SOS NOW"
+            android:textColor="@color/critical_red"
+            android:fontFamily="sans-serif-black" />
+
     </androidx.appcompat.widget.Toolbar>
+
+    <TextView
+        android:id="@+id/tvChatDisclaimer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/status_warning_bg"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="8dp"
+        android:text="AI Guidance Only — Never delays or replaces SOS dispatch. In immediate danger, tap SOS NOW or call 112."
+        android:textColor="@color/status_warning"
+        android:textSize="11.5sp"
+        app:layout_constraintTop_toBottomOf="@id/toolbar" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/chatRecyclerView"
@@ -40,7 +63,7 @@
         android:padding="16dp"
         android:clipToPadding="false"
         app:layout_constraintBottom_toTopOf="@+id/inputContainer"
-        app:layout_constraintTop_toBottomOf="@id/toolbar" />
+        app:layout_constraintTop_toBottomOf="@id/tvChatDisclaimer" />
 
     <LinearLayout
         android:id="@+id/inputContainer"

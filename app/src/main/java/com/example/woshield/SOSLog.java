@@ -48,9 +48,9 @@ public class SOSLog implements Serializable {
         this.isEmergency = true;
         this.status = "ACTIVE";
         this.threatLevel = "High";
-        this.confidence = 98.4;
-        this.pcrUnit = "PCR Van #09";
-        this.etaMinutes = 2.1;
+        this.confidence = 0.0;
+        this.pcrUnit = "";
+        this.etaMinutes = 0.0;
     }
 
     public SOSLog(String timestamp, String status, double latitude, double longitude, String audioUrl) {

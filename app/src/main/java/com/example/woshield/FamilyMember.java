@@ -33,6 +33,7 @@ public class FamilyMember implements Serializable {
     private String activeRoutineTitle;
     private String expectedArrival;
     private long joinedAt;
+    private String invitationId;
     private CirclePermissions permissions;
 
     public FamilyMember() {
@@ -109,6 +110,9 @@ public class FamilyMember implements Serializable {
 
     public long getJoinedAt() { return joinedAt; }
     public void setJoinedAt(long joinedAt) { this.joinedAt = joinedAt; }
+
+    public String getInvitationId() { return invitationId; }
+    public void setInvitationId(String invitationId) { this.invitationId = invitationId; }
 
     public CirclePermissions getPermissions() { return permissions; }
     public void setPermissions(CirclePermissions permissions) { this.permissions = permissions; }
