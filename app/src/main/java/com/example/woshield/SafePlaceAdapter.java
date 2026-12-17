@@ -82,13 +82,16 @@ public class SafePlaceAdapter extends RecyclerView.Adapter<SafePlaceAdapter.Safe
             holder.tvPlaceAddress.setText("No address specified");
         }
 
-        // Notes
+        // Verification metadata + user notes
+        String verificationTag = place.isVerified(System.currentTimeMillis())
+                ? "Verified" + (place.getOperatingHours() != null && !place.getOperatingHours().isEmpty() ? " • " + place.getOperatingHours() : "")
+                : "Unverified (" + place.getVerificationStatus() + ") — confirm hours locally";
         if (place.getNotes() != null && !place.getNotes().trim().isEmpty()) {
-            holder.tvPlaceNotes.setText(place.getNotes().trim());
-            holder.tvPlaceNotes.setVisibility(View.VISIBLE);
+            holder.tvPlaceNotes.setText(verificationTag + " • " + place.getNotes().trim());
         } else {
-            holder.tvPlaceNotes.setVisibility(View.GONE);
+            holder.tvPlaceNotes.setText(verificationTag);
         }
+        holder.tvPlaceNotes.setVisibility(View.VISIBLE);
 
         // Trusted Star
         if (place.isTrusted()) {

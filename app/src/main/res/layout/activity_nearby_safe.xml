@@ -242,6 +242,7 @@
         android:id="@+id/bottom_sheet_places"
         android:layout_width="match_parent"
         android:layout_height="440dp"
+        android:layout_marginBottom="64dp"
         app:behavior_hideable="false"
         app:behavior_peekHeight="210dp"
         app:cardBackgroundColor="@color/woshield_card_bg"
@@ -338,5 +339,17 @@
 
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/bottom_navigation"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@color/bottom_nav_bg"
+        app:elevation="16dp"
+        app:itemIconTint="@color/bottom_nav_color_selector"
+        app:itemTextColor="@color/bottom_nav_color_selector"
+        app:labelVisibilityMode="labeled"
+        app:menu="@menu/bottom_nav_menu" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

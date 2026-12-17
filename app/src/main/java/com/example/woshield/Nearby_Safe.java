@@ -134,6 +134,11 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
             bottomSheetBehavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
         }
 
+        com.google.android.material.bottomnavigation.BottomNavigationView bottomNav = findViewById(R.id.bottom_navigation);
+        if (bottomNav != null) {
+            com.example.woshield.ui.components.BottomNavController.bind(this, bottomNav, R.id.nav_community);
+        }
+
         findViewById(R.id.btn_locate_me).setOnClickListener(v -> {
             if (currentUserLocation != null && googleMap != null) {
                 googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(currentUserLocation, 15f));

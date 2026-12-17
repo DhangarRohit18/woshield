@@ -107,6 +107,10 @@ public class FamilyDashboardActivity extends AppCompatActivity {
         btnEmptyInvite = findViewById(R.id.btn_empty_invite);
         btnManageMySharing = findViewById(R.id.btn_manage_my_sharing);
         fabInviteMember = findViewById(R.id.fab_invite_member);
+        com.google.android.material.bottomnavigation.BottomNavigationView bottomNav = findViewById(R.id.bottom_navigation);
+        if (bottomNav != null) {
+            com.example.woshield.ui.components.BottomNavController.bind(this, bottomNav, R.id.nav_circle);
+        }
     }
 
     private void setupToolbar() {

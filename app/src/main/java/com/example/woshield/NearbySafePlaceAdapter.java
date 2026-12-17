@@ -55,7 +55,15 @@ public class NearbySafePlaceAdapter extends RecyclerView.Adapter<NearbySafePlace
         holder.tvPlaceAddress.setText(place.getAddress());
         holder.tvDistance.setText(place.getDistanceFormatted());
         holder.tvCategory.setText(place.getCategory() != null ? place.getCategory().toUpperCase() : "SAFE HAVEN");
-        holder.tvPlaceStatus.setText(place.getStatus() != null ? place.getStatus() : "Verified Safe Point");
+        String rawStatus = place.getStatus() != null ? place.getStatus().trim() : "";
+        String statusText;
+        if (place.isVerified()) {
+            statusText = rawStatus.isEmpty() ? "VERIFIED" : ("VERIFIED • " + rawStatus);
+        } else {
+            String unverifiedBase = "UNVERIFIED (" + place.getVerificationStatus() + ")";
+            statusText = rawStatus.isEmpty() ? unverifiedBase : (unverifiedBase + " • " + rawStatus);
+        }
+        holder.tvPlaceStatus.setText(statusText);
 
         if (holder.tvDirection != null) {
             holder.tvDirection.setText(place.getDirectionHeading());
