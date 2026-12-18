@@ -1,523 +1,122 @@
-# 🛡️ WoShield — Next-Generation Women Safety & AI Intelligence Platform
+# WoShield — Unified Personal Safety, Emergency Response & Community Protection Ecosystem
 
-<p align="center">
-  <img src="app/src/main/res/drawable/wo.png" alt="WoShield Logo" width="120" height="120" />
-</p>
-
-<p align="center">
-  <strong>Proactive, Explainable, Multi-Modal Protection and Family Guardian Network for Women</strong>
-</p>
-
-<p align="center">
-  <a href="#-key-features"><img src="https://img.shields.io/badge/Platform-Android%20(API%2024--34)-brightgreen?logo=android" alt="Platform" /></a>
-  <a href="#-technology-stack"><img src="https://img.shields.io/badge/Language-Java%208-orange?logo=java" alt="Language" /></a>
-  <a href="#-safety-intelligence-engine"><img src="https://img.shields.io/badge/AI-SambaNova%20Llama%203.1-blueviolet" alt="AI Engine" /></a>
-  <a href="#-backend--cloud-services"><img src="https://img.shields.io/badge/Backend-Firebase%20Realtime-amber?logo=firebase" alt="Firebase" /></a>
-  <a href="#-evidence-vault"><img src="https://img.shields.io/badge/Media%20Vault-Cloudinary-blue?logo=cloudinary" alt="Cloudinary" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License" /></a>
-</p>
+**WoShield** is a native Java 8 Android XML safety application integrating deterministic journey intelligence, multi-trigger non-blocking SOS dispatch with Room/WorkManager offline durability, Suraksha Voice AI threat detection, NightShift safe-haven planning, Family Guardian Circle consent management, Privacy Center controls, community hazard moderation, and AI safety guidance.
 
 ---
 
-## 📖 Table of Contents
+## Project Architecture & Technology Stack
 
-- [Executive Summary](#-executive-summary)
-- [System Architecture](#-system-architecture)
-- [Core Safety Pillars & Key Features](#-core-safety-pillars--key-features)
-  - [1. Safety Intelligence Engine](#1-safety-intelligence-engine)
-  - [2. Suraksha Voice AI & Acoustic Threat Detection](#2-suraksha-voice-ai--acoustic-threat-detection)
-  - [3. Multi-Modal Emergency SOS Escalation](#3-multi-modal-emergency-sos-escalation)
-  - [4. Emergency Siren Buzzer & Countdown Timer](#4-emergency-siren-buzzer--countdown-timer)
-  - [5. Smart Check-Ins & Virtual Escort (Walk-With-Me)](#5-smart-check-ins--virtual-escort-walk-with-me)
-  - [6. Daily Routines, Corridor Tracking & Safe Stops](#6-daily-routines-corridor-tracking--safe-stops)
-  - [7. Family Guardian Dashboard & Safety Circle](#7-family-guardian-dashboard--safety-circle)
-  - [8. Sovereign Privacy Center & Data Control](#8-sovereign-privacy-center--data-control)
-  - [9. AI Safety Companion (SambaNova Cloud)](#9-ai-safety-companion-sambanova-cloud)
-  - [10. Discreet Exit Tools (Fake Call & Helplines)](#10-discreet-exit-tools-fake-call--helplines)
-  - [11. Community Danger Zones & Admin Governance](#11-community-danger-zones--admin-governance)
-- [Project Directory Structure](#-project-directory-structure)
-- [Technology Stack & Dependencies](#-technology-stack--dependencies)
-- [Database Schema & Data Models](#-database-schema--data-models)
-- [Setup & Installation Guide](#-setup--installation-guide)
-- [Hardware & System Permissions](#-hardware--system-permissions)
-- [Demo Mode & Live Simulation](#-demo-mode--live-simulation)
-- [Contributing Guidelines](#-contributing-guidelines)
-- [License](#-license)
+- **Language & UI**: Native Java 8, Android XML layouts, AndroidX, Material Components 3 (`Theme.WoShield` white `#FFFFFF` surface + Royal Violet `#6D4AFF` primary accent).
+- **Build & Target SDK**: AGP 8.1.4, `compileSdk 34`, `targetSdk 34`, `minSdk 24`.
+- **Local Persistence & Background Sync**: Room `2.6.1` (`WoShieldDatabase` — `PendingEmergencyDao`, `ReplayGuardDao`, `SafetyAuditLogDao`), WorkManager `2.9.0` (`EmergencyOutboxSyncWorker`).
+- **Backend & Cloud**: Firebase Authentication `22.3.1`, Firebase Realtime Database `20.3.0`, Firebase Storage `20.3.0`, Firebase Cloud Messaging `23.4.1`, and Node 18 Cloud Functions (`functions/index.js`).
+- **Maps & Location**: Google Play Services Maps `18.2.0`, Location `21.2.0`, Google Places `3.3.0`, plus hybrid Leaflet web radar (`nightshift_leaflet_map.html`) and custom vector fallback (`OfflineNightMapView`).
+- **Networking & Media**: Retrofit `2.9.0`, OkHttp logging interceptor `4.9.3`, Gson `2.10.1`, Glide `4.12.0`, Cloudinary Android SDK `2.3.1` (optional unsigned preset upload).
+
+See [UNIFIED_ARCHITECTURE.md](file:///c:/Users/user/AndroidStudioProjects/Woshield/woshield2%20-%20Copy/UNIFIED_ARCHITECTURE.md) for package diagrams and single-authoritative-service contracts via `ServiceLocator`.
 
 ---
 
-## 🌟 Executive Summary
+## Implemented Modules & Features
 
-**WoShield** is an advanced women safety ecosystem designed to bridge the gap between reactive emergency responses and proactive situational awareness. Traditional safety apps require manual interaction in panic situations; WoShield integrates **on-device acoustic intelligence, deterministic journey monitoring, sensor-fusion panic triggers (power button, shake gestures), and cryptographic evidence retention**.
+1. **Emergency Core (`emergency/`)**:
+   - Single authoritative `EmergencyDispatcher` unifying hold-to-SOS, 3x power-button trigger (`PowerButtonService`), accelerometer shake (`ShakeDetector`), countdown siren expiration (`BuzzerTimerService`), Voice AI distress (`SurakshaService`), chatbot quick SOS (`ChatBotActivity`), Smart Check-In escalation (`SmartCheckInManager`), and login/signup emergency triggers.
+   - Dispatches immediately without waiting for AI inference, audio/video upload, or map routing.
+   - Generates unique collision-resistant alert IDs (`AlertIdGenerator`), prevents burst duplicates without suppressing Manual SOS (`DuplicateAlertSuppressor`), sends multipart SMS (`SmsHelper` + `SmsStatusReceiver` tracking `SENT` vs `DELIVERED` vs `FAILED`), persists events in Room (`PendingEmergencyDao`), and syncs idempotently via WorkManager (`EmergencyOutboxSyncWorker`).
+   - Supports missing GPS (`Unavailable`) and offline states with local SMS + local UDP/BLE packet transmission (`OfflineMeshSosManager` + `MeshPacketValidator`).
+2. **Suraksha Voice AI & Evidence (`voice/`)**:
+   - `SurakshaVoiceAI` + `VoiceThreatEngine` classify emergency distress, physical assault, kidnapping, and abuse phrases with configurable phrase lists, sensitivity (`VoiceProtectionConfig`), and confidence/explanation results.
+   - Optional audio (`AudioEvidenceRecorder`) and camera/microphone (`VideoRecordingService`) capture require explicit consent (`evidence_recording_consent`), runtime OS permissions, and active foreground notifications; manual SOS always takes priority.
+3. **Safety Intelligence Engine (`intelligence/`)**:
+   - Deterministic rules engine (`SafetyIntelligenceEngine`, bridged via `UnifiedSafetyIntelligenceEngine`) implementing non-downgrading emergency priority (`OUTCOME_EMERGENCY_ACTIVE` on explicit SOS or missed check-in), GPS availability/staleness detection, GPS accuracy jitter filtering, sustained 3-sample corridor deviation confirmation, arrival delay grace periods, and warning deduplication.
+4. **NightShift Navigator**:
+   - `NightPlanActivity`, `NightPlanEngine`, `NightSafetyAiModel`, `NightOwlMathematicalRouter`, `NightOwlCsvRepository`, and `OfflineNightMapView` plan night commutes using actual permission-granted GPS and user-selected destinations (`null` when unresolved, with zero synthetic default origin fallback).
+   - Safe places (`NightOwlRecord`, `SafePlace`, `NearbySafePlace`) carry verification status (`VERIFIED`, `PROBABLE`, `OUTDATED`, `UNVERIFIED`), `sourceUrl`, `lastVerifiedAt`, operating hours, contact details, and expiry metadata.
+5. **Walk With Me & Smart Check-In (`checkin/`)**:
+   - Authenticated temporary live location sharing (`WalkWithMeActivity`) with time-bounded `SharingSession` lifecycle, atomic `CheckInRepository` state transitions, `CheckInScheduler` alarms, and `SmartCheckInManager` escalation.
+6. **Family Guardian Circle (`family/`)**:
+   - Consent-based email invitations (`CircleInvitation`), per-member granular `CirclePermissions` (live location, status, SOS alerts, check-ins, journeys) with expiration timestamps checked via `PermissionValidator`, real-time ward monitoring (`FamilyDashboardActivity`), alert acknowledgement (`FamilyAlertRepository`), and instant two-way revocation.
+7. **Community Safety Network (`community/`)**:
+   - `CommunityReportRepository`, `BookActivity`, and `Nearby_Safe` provide authenticated danger-zone reporting with masked reporter aliases, 150m duplicate suppression, report TTL expiry, offline semantic CSV search (`OfflineSemanticSearchEngine`), and `NearbySosAlertActivity` for validated local mesh packets.
+8. **Privacy Center (`PrivacyCenterActivity`, `PrivacyRepository`, `SafetyAuditLogDao`)**:
+   - Manage member permissions, create or revoke temporary sharing sessions, stop all active location sharing, clear local cached audio evidence, and review expiring privacy activity logs.
+9. **Safety Companion**:
+   - `ChatBotActivity` + `GroqSafetyService` (Groq REST API or Firebase Cloud Function `safetyCompanionProxy` + deterministic offline helpline/safety guidance), `Helpline` direct dialer (`112`, `100`, `108`, `101`, `1091`, `1098`, `14567`, `1930`), `SecuritySuggestionsActivity`, and discreet `FakeCallActivity` / `IncomingCallActivity`.
+10. **Admin Governance (`admin/`)**:
+    - `AdminDashboard`, `DangerZoneApprovalActivity`, and `AdminModerationService` moderate community danger-zone submissions (`pending` -> `approved` / `rejected`), verify public safe places, and view aggregate counts without opening private user location history or media evidence.
 
-Built with a **privacy-first, consent-driven architecture**, WoShield guarantees that users retain full sovereignty over their location and telemetry data through granular, revocable member permissions and time-to-live (TTL) sharing sessions.
+---
 
+## Primary App Navigation (5 Tabs)
+
+Shared `BottomNavController` binds one cohesive navigation bar across all five primary screens (`res/menu/bottom_nav_menu.xml`):
+1. **Home** (`HomePage`) — Hold/tap SOS, Safety Intelligence status card, active check-in status, Voice Shield switch, quick safety tools, trusted contact counter, and SOS log access.
+2. **Journey** (`NightPlanActivity`) — NightShift radar, ETA monitoring, and route guidance, with quick access to `RoutineActivity`, `MapsActivity`, `WalkWithMeActivity`, and `SmartCheckInActivity`.
+3. **Family Circle** (`FamilyDashboardActivity`) — Guardian dashboard, invitations, active alerts, and member permissions.
+4. **Community** (`Nearby_Safe`) — Offline/online safe-haven discovery, community hazard overlays, and hazard reporting.
+5. **Profile** (`ProfileActivity`) — Authenticated profile details and gateway to `PrivacyCenterActivity`.
+
+---
+
+## Firebase & API Configuration
+
+### Firebase Project Setup (`woshield-bc86f`)
+1. `app/google-services.json` is pinned to Firebase project **`woshield-bc86f`** (`woshield-bc86f.firebasestorage.app`). Note that if you enable Realtime Database in a non-default region or new shard, verify `"firebase_url"` in `app/google-services.json` matches your Firebase Console database URL.
+2. Deploy security rules and backend functions using Firebase CLI:
+   - `database.rules.json` (Realtime Database rules with root deny-by-default, UID ownership, `auth.token.admin === true` admin checks, permission checks, coordinate validation, and `.indexOn` indexes)
+   - `storage.rules` (owner-scoped `evidence/{uid}/*` capped at 25 MB; `ProfilePictures/{uid}.jpg` capped at 5 MB)
+   - `functions/index.js` (`fanoutSosToFamilyCircle`, `escalateOverdueCheckIns`, `setAdminRole`, `safetyCompanionProxy`)
+   - Detailed schema reference: [FIREBASE_SCHEMA.md](file:///c:/Users/user/AndroidStudioProjects/Woshield/woshield2%20-%20Copy/FIREBASE_SCHEMA.md)
+
+### Local Build Configuration (`local.properties`, Never Committed)
+Add optional configuration properties in `local.properties`:
+```properties
+sdk.dir=C:\\Users\\<user>\\AppData\\Local\\Android\\Sdk
+MAPS_API_KEY=<your-restricted-android-maps-key>
+AI_PROXY_BASE_URL=https://<region>-woshield-bc86f.cloudfunctions.net/safetyCompanionProxy/
+# Optional local development keys only (prefer Firebase Cloud Functions proxy in production):
+GROQ_API_KEY=
+OPENAI_API_KEY=
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_UPLOAD_PRESET=
 ```
-                    ┌────────────────────────────────────────────────────────┐
-                    │                   WoShield Ecosystem                   │
-                    └────────────────────────────────────────────────────────┘
-                                                 │
-         ┌────────────────────────┬──────────────┴───────────────┬────────────────────────┐
-         ▼                        ▼                              ▼                        ▼
- 🎙️ Acoustic AI            🧠 Safety Rules               🚨 Multi-Modal SOS        👨‍👩‍👧 Family Guardian
- Continuous voice         Deterministic route           Power button, shake,       Real-time telemetry,
- keyword monitoring       deviation & check-in          tap/hold audio & video     granular permissions
- & tamper-proof vault     deadline engine               auto-dispatch              & urgent alerts
-```
+For release builds, configure an uncommitted `keystore.properties` at the repository root (already excluded by `.gitignore`).
 
 ---
 
-## 🏗️ System Architecture
+## Build & Testing Instructions (Windows PowerShell / JDK 17)
 
-WoShield is structured into distinct layers ensuring high availability, zero latency during emergencies, and strict offline-fallback resilience:
+```powershell
+# Compile debug + run all 50 JVM unit tests
+$env:JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-17.0.20.101-hotspot"
+.\gradlew.bat testDebugUnitTest --no-daemon
 
-```mermaid
-graph TD
-    subgraph Client Layer [Android Client Application]
-        UI[Material Design 3 UI & Dashboards]
-        SIE[Safety Intelligence Engine]
-        SVAI[Suraksha Voice AI Service]
-        PBS[PowerButtonService & ShakeDetector]
-        BTS[BuzzerTimer Foreground Service]
-    end
+# Validate manifest merge + compile androidTest + run Android Lint
+.\gradlew.bat processDebugMainManifest compileDebugAndroidTestJavaWithJavac lintDebug --no-daemon
 
-    subgraph Intelligence & Processing [AI & Decision Engine]
-        SIE -->|Evaluate Movement & Delays| SD[Safety Decision Repository]
-        SVAI -->|Speech Recognition| ThreatTier[4-Tier Threat Classifier]
-        LLM[SambaNova Meta-Llama-3.1-8B-Instruct]
-    end
-
-    subgraph Media & Evidence [Secure Media Vault]
-        Cloudinary[Cloudinary Cloud Storage (Audio Evidence)]
-        FBStorage[Firebase Cloud Storage (Video Evidence)]
-    end
-
-    subgraph Backend & Network [Firebase & Telephony]
-        Auth[Firebase Authentication (Google / Email / FB)]
-        RTDB[Firebase Realtime Database]
-        SMS[Android Telephony / SMS Manager]
-    end
-
-    subgraph Guardians [Family & Admin Dashboards]
-        WardDash[Family Guardian Dashboard]
-        AdminDash[Admin Danger Zone Governance]
-    end
-
-    UI --> SIE
-    SVAI -->|Upload Evidence| Cloudinary
-    PBS -->|Video Auto-Record| FBStorage
-    SIE -->|Emergency Escalation| SMS
-    SIE -->|Dual-Log Telemetry| RTDB
-    RTDB --> WardDash
-    RTDB --> AdminDash
-    UI <--> LLM
+# Execute instrumented Room/DAO/CSV tests against a booted Android emulator or device
+.\gradlew.bat connectedDebugAndroidTest --no-daemon
 ```
 
----
-
-## 🚀 Core Safety Pillars & Key Features
-
-### 1. Safety Intelligence Engine
-- **Deterministic, Non-Downgrading Hierarchy**: Explicit SOS signals and missed check-ins cannot be suppressed or delayed by low-priority signals.
-- **Sensor Uncertainty & GPS Jitter Filtering**: Eliminates false positives by evaluating satellite accuracy tolerances and requiring consecutive sustained samples before flagging route corridors.
-- **Configurable Delay Grace Periods**: Automatically detects transit anomalies when transit time exceeds scheduled arrival plus user grace margins.
-- **Explainable Decisions**: Every evaluation produces a human-readable diagnosis (`SafetyDecision`) with raw signal parameters.
-
-### 2. Suraksha Voice AI & Acoustic Threat Detection
-- **Continuous Background Microphone Monitoring**: Implemented via a resilient Foreground Service (`SurakshaService`).
-- **4-Tier Threat Taxonomy**:
-  1. *Tier 1: Immediate Distress* (`help`, `save me`, `call the police`, `stop following me`)
-  2. *Tier 2: Physical/Verbal Assault* (`don't touch me`, `he's attacking me`, `i will hurt you`)
-  3. *Tier 3: Kidnapping/Abduction* (`kidnap`, `let me go`, `get in the car`)
-  4. *Tier 4: Domestic Abuse* (`he is abusing me`, `she is hurting me`)
-- **Automated Evidence Upload**: When threats are matched, high-fidelity audio is captured and uploaded instantly to Cloudinary (`CloudinaryHelper`), generating a tamper-proof shareable audio link.
-
-### 3. Multi-Modal Emergency SOS Escalation
-- **Emergency Button (Tap vs. Hold)**:
-  - *Quick Tap*: Dispatches high-accuracy GPS coordinates to all configured emergency contacts via SMS and Firebase.
-  - *2-Second Hold*: Records 128kbps AAC high-resolution ambient voice evidence, uploads to Cloudinary, and attaches evidence links to emergency SMS broadcasts.
-- **Hardware Power Button Trigger (`PowerButtonService`)**:
-  - Triple-tapping the device power button automatically invokes `VideoRecordingService`.
-  - Captures 10 seconds of background camera evidence and uploads directly to Firebase Storage (`evidence/{timestamp}.mp4`).
-- **Accelerometer Shake Detector (`ShakeDetector`)**:
-  - Detects rapid physical shake gestures (>12m/s²) to trigger quick emergency escalations hands-free.
-
-### 4. Emergency Siren Buzzer & Countdown Timer
-- **Foreground Safety Countdown (`BuzzerTimerService`)**:
-  - Set custom safety countdowns (e.g., 5 min walk through a dark alley).
-  - Maintains system `WakeLock` to guarantee execution when screen is off.
-- **High-Decibel Siren**: Plays looping hardware alarm (`siren.wav`) overriding silent modes upon zero.
-- **Fail-Safe Escalation**: If the user fails to disarm the countdown, full SOS dispatch triggers automatically.
-
-### 5. Smart Check-Ins & Virtual Escort (Walk-With-Me)
-- **Time-Bound Check-Ins (`CheckInRepository`)**:
-  - Schedule trip check-ins with deadline notifications.
-  - Automatic escalation triggers `CheckInDeadlineReceiver` if confirmation is missed.
-- **Walk-With-Me Real-Time Escort**:
-  - Broadcasts live telemetry and heading to designated trusted guardians until safe arrival is confirmed.
-
-### 6. Daily Routines, Corridor Tracking & Safe Stops
-- **Routine Management (`RoutineActivity`)**:
-  - Configure recurring commutes (Office, College, Gym) with start/end waypoints, departure times, and allowed detour corridors.
-- **Google Maps Integration (`MapsActivity`)**:
-  - Real-time route polylines, boundary rendering, and danger zone overlays.
-- **Safe Stops Directory (`SafeStopsActivity`)**:
-  - Pre-mapped and user-contributed safe havens: police stations, 24/7 pharmacies, hospitals, and verified women help desks.
-
-### 7. Family Guardian Dashboard & Safety Circle
-- **Consent-Based Circle Invitations**:
-  - Secure invitations via email/phone with cryptographically unique IDs.
-- **Granular Member Permission Matrix (`CirclePermissions`)**:
-  - Users toggle access per guardian: View Live Location, View Travel History, Receive SOS Alerts, Receive Missed Check-Ins, or Receive Route Deviations.
-- **Multi-Ward Telemetry**: Guardians view real-time battery status, reverse-geocoded addresses, transit speeds, and active alerts.
-
-### 8. Sovereign Privacy Center & Data Control
-- **Temporary Sharing Sessions (`SharingSession`)**:
-  - Create self-expiring sharing links with custom TTL (e.g., 30 mins, 2 hours).
-- **Instant Revocation**: Terminate guardian visibility with a single click.
-- **Privacy Audit Trail (`PrivacyActivityLog`)**:
-  - Complete chronological log of who viewed location data, when sessions expired, and which permissions changed.
-- **Data Retention & Cache Purging**: One-tap local cache clearing and server log redaction.
-
-### 9. AI Safety Companion (SambaNova Cloud)
-- **Llama 3.1 8B/70B Integration**:
-  - Direct integration with SambaNova Cloud API (`SambaNovaService`).
-  - Provides real-time guidance on self-defense laws, crisis de-escalation, local police jurisdiction navigation, and panic management.
-
-### 10. Discreet Exit Tools (Fake Call & Helplines)
-- **Fake Call Simulation (`FakeCallActivity`)**:
-  - Realistic incoming Android phone call UI with animated accept/reject sliders to gracefully disengage from uncomfortable encounters.
-- **Emergency Helpline Directory (`Helpline`)**:
-  - Direct-dial access to National Emergency (112), Women Helpline (1091), Police (100), Domestic Abuse Assistance, and Ambulance (102).
-
-### 11. Community Danger Zones & Admin Governance
-- **Crowdsourced Hazard Reporting (`BookActivity`)**:
-  - Users flag poorly lit areas, harassment hotspots, or unpatrolled zones with GPS tags and descriptions.
-- **Admin Approval Portal (`AdminDashboard`, `DangerZoneApprovalActivity`)**:
-  - Verified administrators review and approve danger zones before broadcasting them to all users' navigation maps.
+Full executed results and verification details are documented in [TESTING_REPORT.md](file:///c:/Users/user/AndroidStudioProjects/Woshield/woshield2%20-%20Copy/TESTING_REPORT.md) and [SECURITY_AUDIT.md](file:///c:/Users/user/AndroidStudioProjects/Woshield/woshield2%20-%20Copy/SECURITY_AUDIT.md).
 
 ---
 
-## 📂 Project Directory Structure
+## Declared Runtime Permissions Overview
 
-```
-woshield2/
-├── app/
-│   ├── build.gradle                          # Dependencies, SDK targets (minSdk 24, targetSdk 34)
-│   ├── src/
-│   │   ├── main/
-│   │   │   ├── AndroidManifest.xml           # Permissions, services, receivers, activities
-│   │   │   ├── java/com/example/woshield/
-│   │   │   │   ├── core/
-│   │   │   │   │   ├── WoShieldApplication.java       # Base application container
-│   │   │   │   │   ├── DemoDataSeeder.java            # Multi-layer mock data generator
-│   │   │   │   │   └── EmergencyHelper.java           # Central SOS dispatch engine
-│   │   │   │   ├── intelligence/
-│   │   │   │   │   ├── SafetyIntelligenceEngine.java  # Deterministic decision rules
-│   │   │   │   │   ├── SafetyContext.java             # Telemetry & state wrapper
-│   │   │   │   │   ├── SafetyDecision.java            # Explainable outcome model
-│   │   │   │   │   ├── SafetyRuleConfig.java          # Thresholds & grace periods
-│   │   │   │   │   └── SafetySignal.java              # Sensor signal descriptor
-│   │   │   │   ├── voice/
-│   │   │   │   │   ├── SurakshaService.java           # Foreground voice recognition
-│   │   │   │   │   ├── SurakshaVoiceAI.java           # 4-tier threat taxonomy classifier
-│   │   │   │   │   ├── AudioThreatDetector.java       # Audio amplitude & pattern monitor
-│   │   │   │   │   └── BackgroundVoiceService.java    # Voice service stub
-│   │   │   │   ├── hardware/
-│   │   │   │   │   ├── PowerButtonService.java        # Triple-click screen-off detector
-│   │   │   │   │   ├── VideoRecordingService.java     # Automated background video recorder
-│   │   │   │   │   ├── ShakeDetector.java             # Accelerometer shake listener
-│   │   │   │   │   ├── BuzzerTimerService.java        # Countdown alarm foreground service
-│   │   │   │   │   └── BuzzerAlarmReceiver.java       # Exact alarm escalation receiver
-│   │   │   │   ├── circle/
-│   │   │   │   │   ├── FamilyCircleRepository.java    # Circle invitations & ward telemetry
-│   │   │   │   │   ├── FamilyAlertRepository.java     # Realtime emergency alert pipeline
-│   │   │   │   │   ├── FamilyDashboardActivity.java   # Guardian overview screen
-│   │   │   │   │   ├── FamilyDashboardAdapter.java    # Ward card recyclerview adapter
-│   │   │   │   │   ├── FamilyMember.java              # Ward model
-│   │   │   │   │   ├── CircleInvitation.java          # Invitation model
-│   │   │   │   │   └── CirclePermissions.java         # Granular permission matrix
-│   │   │   │   ├── checkin/
-│   │   │   │   │   ├── SmartCheckInActivity.java      # Check-in interface & timers
-│   │   │   │   │   ├── CheckInRepository.java         # Atomic check-in state manager
-│   │   │   │   │   ├── CheckInScheduler.java          # AlarmManager scheduler
-│   │   │   │   │   ├── CheckInDeadlineReceiver.java   # Timeout escalation worker
-│   │   │   │   │   └── CheckIn.java                   # Check-in state model
-│   │   │   │   ├── privacy/
-│   │   │   │   │   ├── PrivacyCenterActivity.java     # Data sovereignty dashboard
-│   │   │   │   │   ├── PrivacyRepository.java         # Sessions, logs & retention
-│   │   │   │   │   ├── SharingSession.java            # TTL sharing session model
-│   │   │   │   │   └── PrivacyActivityLog.java        # Privacy audit log model
-│   │   │   │   ├── ai/
-│   │   │   │   │   ├── SambaNovaService.java          # Retrofit client for Llama 3.1
-│   │   │   │   │   ├── SambaNovaApiService.java       # REST endpoints
-│   │   │   │   │   ├── SambaNovaRequest.java          # Payload model
-│   │   │   │   │   ├── SambaNovaResponse.java         # Response model
-│   │   │   │   │   └── ChatBotActivity.java           # Chat companion UI
-│   │   │   │   ├── maps/
-│   │   │   │   │   ├── MapsActivity.java              # Google Maps corridor & danger zone view
-│   │   │   │   │   ├── SafeStopsActivity.java         # Safe haven discovery
-│   │   │   │   │   ├── GeofenceBroadcastReceiver.java # Perimeter entry/exit detector
-│   │   │   │   │   └── Nearby_Safe.java               # Categorized emergency places
-│   │   │   │   ├── routines/
-│   │   │   │   │   ├── RoutineActivity.java           # Daily routine list
-│   │   │   │   │   ├── RoutineFormActivity.java       # Create/edit routine form
-│   │   │   │   │   ├── RoutineRepository.java         # Routine persistence
-│   │   │   │   │   └── RoutineScheduler.java          # Routine reminder worker
-│   │   │   │   └── ui/
-│   │   │   │       ├── HomePage.java                  # Main safety command center
-│   │   │   │       ├── SplashActivity.java            # Animated startup gateway
-│   │   │   │       ├── LoginActivity.java             # Auth (Email, Google, FB)
-│   │   │   │       ├── SignupActivity.java            # Account registration
-│   │   │   │       ├── FakeCallActivity.java          # Realistic fake incoming call
-│   │   │   │       ├── BuzzerActivity.java            # Manual siren & countdown timer
-│   │   │   │       ├── AdminDashboard.java            # Admin governance hub
-│   │   │   │       └── DangerZoneApprovalActivity.java# Danger zone verification
-│   │   │   ├── res/
-│   │   │   │   ├── layout/                            # 35+ Material XML layout definitions
-│   │   │   │   ├── drawable/                          # Vector graphics, gradients & icons
-│   │   │   │   ├── raw/siren.wav                      # Hardware emergency siren audio
-│   │   │   │   └── values/                            # Colors, strings, themes & styles
-│   └── proguard-rules.pro
-├── build.gradle                                       # Top-level Gradle configuration
-├── settings.gradle                                    # Project settings & repositories
-└── README.md                                          # Master documentation
-```
-
----
-
-## 💻 Technology Stack & Dependencies
-
-| Layer | Technology | Details |
-|---|---|---|
-| **Platform** | Android Native | Java 8 (`minSdk 24`, `compileSdk 34`, `targetSdk 34`) |
-| **Design System** | Google Material Design 3 | MaterialCardView, BottomNavigationView, ExtendedFAB, ConstraintLayout |
-| **Authentication** | Firebase Auth | Email/Password, Google Sign-In (`androidx.credentials`), Facebook SDK (`16.1.3`) |
-| **Realtime Database** | Firebase Realtime DB | Offline persistence enabled, atomic transactions for status transitions |
-| **Cloud Storage** | Firebase Storage | Automated emergency video uploads (`evidence/*.mp4`) |
-| **Media Vault** | Cloudinary Android SDK | Encrypted multi-part audio upload with secure URL dispatch |
-| **AI LLM Engine** | SambaNova Cloud API | `Meta-Llama-3.1-8B-Instruct` / `Meta-Llama-3.1-70B-Instruct` |
-| **HTTP & REST** | Retrofit 2 + OkHttp 3 | Gson serialization, logging interceptors, 60s timeout handling |
-| **Mapping & Location**| Google Play Services | Google Maps SDK (`18.2.0`), FusedLocationProviderClient (`21.2.0`), Places (`3.3.0`) |
-| **Image Loading** | Bumptech Glide | Image caching, circular avatars, fallback placeholders (`4.12.0`) |
-| **Telephony** | Android SMS Manager | Multi-recipient SOS dispatch with fallback to offline SMS |
-
----
-
-## 🗄️ Database Schema & Data Models
-
-Firebase Realtime Database is structured into indexed nodes:
-
-```json
-{
-  "Users": {
-    "{uid}": {
-      "name": "Ananya Sharma",
-      "email": "ananya.sharma@woshield.org",
-      "role": "user",
-      "profilePhotoUrl": "https://...",
-      "checkIns": {
-        "{checkInId}": {
-          "status": "pending | confirmed_safe | missed | sos_triggered",
-          "deadlineAt": 1729532400000,
-          "routineTitle": "Evening Commute Home",
-          "latitude": 18.46225,
-          "longitude": 73.864972
-        }
-      },
-      "routines": {
-        "{routineId}": {
-          "title": "College to Home",
-          "startLocation": "College Campus",
-          "destination": "Greenfield Residency",
-          "departureTime": "18:00",
-          "gracePeriodMinutes": 15
-        }
-      },
-      "sharing_sessions": {
-        "{sessionId}": {
-          "granteeUid": "{guardianUid}",
-          "active": true,
-          "expiresAt": 1729539600000
-        }
-      },
-      "privacy_logs": {
-        "{logId}": {
-          "eventType": "SESSION_REVOKED",
-          "timestamp": 1729525200000,
-          "severity": "NORMAL"
-        }
-      }
-    }
-  },
-  "alerts": {
-    "{uid}": {
-      "{alertId}": {
-        "timestamp": "1729525200000",
-        "type": "Manual SOS with Audio Evidence",
-        "latitude": 18.46225,
-        "longitude": 73.864972,
-        "audioUrl": "https://res.cloudinary.com/.../audio.m4a"
-      }
-    }
-  },
-  "DangerZones": {
-    "{zoneId}": {
-      "areaName": "Katraj Ghat Bypass",
-      "latitude": 18.4485,
-      "longitude": 73.8588,
-      "radius": 400,
-      "status": "approved | pending",
-      "description": "Poor lighting and deserted stretch post 9 PM"
-    }
-  },
-  "circle_members": {
-    "{ownerUid}": {
-      "{guardianUid}": {
-        "relationship": "Father",
-        "safetyStatus": "safe",
-        "permissions": {
-          "canViewLocation": true,
-          "canReceiveSos": true
-        }
-      }
-    }
-  },
-  "LiveLocations": {
-    "{uid}": {
-      "latitude": 18.46225,
-      "longitude": 73.864972,
-      "batteryLevel": 88,
-      "speedKmph": 24.5,
-      "lastUpdated": 1729525200000
-    }
-  }
-}
-```
-
----
-
-## ⚙️ Setup & Installation Guide
-
-### Prerequisites
-- **Android Studio**: Iguana (2023.2.1), Jellyfish, or Koala
-- **JDK**: Java Development Kit 17 (recommended) or Java 8+
-- **Android SDK**: API level 34 build tools
-- **Physical Device**: Required for testing microphone background services, power button taps, and SMS dispatch
-
-### Step-by-Step Configuration
-
-1. **Clone the Repository**:
-   ```bash
-   git clone https://github.com/DhangarRohit18/woshield.git
-   cd woshield
-   ```
-
-2. **Configure Firebase**:
-   - Create a project on the [Firebase Console](https://console.firebase.google.com/).
-   - Add an Android App with package name: `com.example.woshield`.
-   - Download `google-services.json` and place it in the `app/` directory:
-     ```
-     app/google-services.json
-     ```
-   - Enable **Firebase Authentication** (Email/Password, Google).
-   - Enable **Firebase Realtime Database** in test/production mode.
-   - Enable **Firebase Cloud Storage** for emergency evidence.
-
-3. **Configure Google Maps API Key**:
-   - Generate an API Key in the [Google Cloud Console](https://console.cloud.google.com/) with **Maps SDK for Android** enabled.
-   - Update `app/src/main/AndroidManifest.xml`:
-     ```xml
-     <meta-data
-         android:name="com.google.android.geo.API_KEY"
-         android:value="YOUR_GOOGLE_MAPS_API_KEY" />
-     ```
-
-4. **Configure Cloudinary (Audio Evidence)**:
-   - Provide your Cloudinary credentials in `CloudinaryHelper.java`:
-     ```java
-     config.put("cloud_name", "your_cloud_name");
-     config.put("api_key", "your_api_key");
-     config.put("api_secret", "your_api_secret");
-     ```
-
-5. **Configure SambaNova AI API Key**:
-   - Provide your key in `SambaNovaService.java`:
-     ```java
-     private static final String API_KEY = "your_sambanova_api_key";
-     ```
-
-6. **Build & Run**:
-   - In Android Studio, click **Sync Project with Gradle Files**.
-   - Select your target device and click **Run (Shift + F10)**.
-
----
-
-## 🔐 Hardware & System Permissions
-
-WoShield declares the following permissions in `AndroidManifest.xml`:
-
-| Permission | Purpose |
+| Permission Group | Rationale |
 |---|---|
-| `RECORD_AUDIO` | Continuous speech recognition in `SurakshaService` and high-fidelity audio evidence capture |
-| `ACCESS_FINE_LOCATION` | Pinpoint GPS coordinates for route corridor evaluation and emergency SOS dispatch |
-| `ACCESS_BACKGROUND_LOCATION` | Background journey tracking and geofence boundary monitoring |
-| `CAMERA` | 10-second front/back evidence video recording via `VideoRecordingService` |
-| `SEND_SMS` | Dispatches emergency distress text messages to configured contacts |
-| `READ_CONTACTS` | Allows one-tap selection of trusted contacts from the phonebook |
-| `FOREGROUND_SERVICE_MICROPHONE` | Android 14+ compliant foreground service for acoustic monitoring |
-| `FOREGROUND_SERVICE_SPECIAL_USE` | Android 14+ emergency safety buzzer & siren countdown timer |
-| `WAKE_LOCK` | Guarantees siren audio and countdown execution even when device is locked/sleeping |
-| `SCHEDULE_EXACT_ALARM` | Accurate dispatch of check-in deadlines and routine reminders |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION` | Emergency SOS coordinates, Walk With Me sharing sessions, NightShift navigation, and corridor intelligence monitoring. |
+| `SEND_SMS`, `RECEIVE_SMS`, `READ_CONTACTS`, `READ_PHONE_STATE` | Sending offline distress SMS to validated emergency contacts and tracking `SENT` / `DELIVERED` carrier statuses (`READ_CONTACTS` for contact picker). |
+| `RECORD_AUDIO`, `CAMERA` | Consent-gated Voice AI distress detection (`SurakshaService`), post-SOS audio clip capture, and power-button triggered video evidence (`VideoRecordingService`). |
+| `BLUETOOTH_*`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_*` | Nearby offline emergency packet broadcast and reception (`OfflineMeshSosManager`). |
+| `FOREGROUND_SERVICE_*`, `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `WAKE_LOCK` | Visible foreground monitoring indicators, Smart Check-In/Siren alarm scheduling, and FCM/SOS alerts. |
 
 ---
 
-## ⚡ Demo Mode & Live Simulation
+## Known Limitations & Hardware Constraints
 
-To facilitate testing without a full production backend, WoShield includes an authoritative **`DemoDataSeeder`** anchored to real-world Pune coordinates (`18°27'44.1"N, 73°51'53.9"E`):
-
-### Available Interactive Simulations
-
-| Feature | How to Trigger in App | Expected Result |
-|---|---|---|
-| **Voice Threat Detection** | Turn on *Voice Shield* switch on HomePage; speak *"Help me"* or *"Danger"* | Immediate distress notification, audio evidence recording, and emergency SMS broadcast |
-| **Quick SOS** | Tap the central red SOS button once | Acquires GPS coordinates and immediately broadcasts emergency alerts to contacts |
-| **Evidence SOS** | Hold the red SOS button for 2 seconds | Pulses red, records audio, uploads to Cloudinary, and attaches link to alert |
-| **Triple-Click Power SOS** | Quickly press the physical Power Button 3 times | Triggers `PowerButtonService` → records 10s video evidence → uploads to Firebase Storage |
-| **Siren Buzzer Countdown** | Navigate to *Buzzer*, set a 30-second timer, let it reach zero | Screaming siren plays via `MediaPlayer`, screen wakes up, emergency contacts notified |
-| **Discreet Escape** | Navigate to *Fake Call* | Incoming full-screen phone call ring screen with custom caller name |
-| **Guardian Dashboard** | Tap *Circle* in bottom navigation | View simulated ward family members with live battery levels, addresses, and status badges |
-| **AI Companion** | Tap *AI Chatbot* | Chat with Llama 3.1 for situational guidance and legal rights |
-
----
-
-## 🤝 Contributing Guidelines
-
-Contributions from developers and safety advocates are welcome!
-
-1. Fork the Project (`https://github.com/DhangarRohit18/woshield.git`).
-2. Create your Feature Branch:
-   ```bash
-   git checkout -b feature/SafetyInnovation
-   ```
-3. Commit your Changes with descriptive messages:
-   ```bash
-   git commit -m 'feat: Add Bluetooth mesh offline distress signaling'
-   ```
-4. Push to the Branch:
-   ```bash
-   git push origin feature/SafetyInnovation
-   ```
-5. Open a Pull Request for review.
-
----
-
-## 📄 License
-
-This project is open-source and licensed under the **MIT License**. See the [LICENSE](LICENSE) file for more details.
-
----
-
-<p align="center">
-  <strong>WoShield — Because Every Woman Deserves Absolute Safety and Complete Control.</strong>
-</p>
+1. **Physical Hardware Requirements**: Cellular SMS carrier delivery, physical power-button 3-tap triggers while screen-off, hardware accelerometer shake, and real multi-device BLE advertising/Wi-Fi subnet broadcasts require physical Android devices on the same LAN/proximity range and cannot be fully verified without multiple physical phones.
+2. **Offline Mesh Scope**: `OfflineMeshSosManager` supports same-subnet UDP IPv4/multicast broadcast and BLE packet payloads within radio range, not global delay-tolerant mesh routing across unconnected cells.
+3. **Firebase Rules & Cloud Functions Deployment**: Firebase Realtime Database rules (`database.rules.json`), Storage rules (`storage.rules`), and Cloud Functions (`functions/index.js`) were syntax-validated locally; live RTDB/Storage Emulator rule execution requires downloading the Firebase RTDB emulator runtime and deploying `functions/` to a configured Firebase Blaze project.
+4. **Offline Safe-Haven Dataset Verification**: Bundled CSV records (`assets/nightowl_seed_records.csv`) largely carry `unknown` or `probable` statuses without live hours APIs; unverified entries are intentionally surfaced as `UNVERIFIED` or `PROBABLE` rather than promoted as open/verified.

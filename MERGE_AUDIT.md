@@ -364,3 +364,15 @@ All 151 identical files remain intact from `origin/main` (and will be refactored
 3. **Commit Message Format on `integration/woshield-unified`**: `AGENTS.md` on `origin/main` enforces empty commit messages (`--allow-empty-message -m ""`), while Master Prompt Rule 14 specifies small, logical commits. Confirm whether commits on `integration/woshield-unified` should use descriptive logical messages or empty commit messages.
 4. **Demo / Debug Seeding Policy**: Phase 7 mandates removing static login credentials (`StaticLoginHelper`) and demo auth from production builds. Confirm whether `DemoDataSeeder` should be completely removed or restricted strictly to `BuildConfig.DEBUG` with real `FirebaseAuth` anonymous/authenticated accounts.
 5. **Cloud Functions & Real-Device Testing Scope**: Local environment has JDK 17, Android SDK, Firebase CLI (`firebase`), and 2 Android emulators (`Resizable_Experimental`, `rohits`), with **0 physical Android devices attached**. Real-device BLE/SIM-SMS testing will require a connected physical device, and any Firebase Cloud Functions / API key proxy deployment requires target Firebase Blaze/CLI credentials.
+
+---
+
+## 6. Post-Audit Execution Summary (Decisions A1–A4 Applied)
+
+| Audit Decision Item | Final Resolution Executed on `integration/woshield-unified` |
+|---|---|
+| **A1 — Firebase Project** | Retained **`woshield-bc86f`** (`origin/main` `app/google-services.json`, `storage_bucket = woshield-bc86f.firebasestorage.app`). Added `database.rules.json`, `storage.rules`, `firebase.json`, `FIREBASE_SCHEMA.md`, and `functions/index.js`. Note: `app/google-services.json` lacks a default `"firebase_url"` field, which must be configured when provisioning the RTDB instance in `woshield-bc86f`. |
+| **A2 — Integration Base** | Created `integration/woshield-unified` directly from `origin/main` (`5c9e7905`); preserved `main` and `empowher-ui-sms-update` untouched without force-push. |
+| **A3 — Logical Commits** | Executed small, descriptive per-phase commits across Phases 1–10 on `integration/woshield-unified`. |
+| **A4 — Demo Seeding & Auth** | Deleted `StaticLoginHelper.java` & `StaticLoginHelperTest.java`; gated `DemoDataSeeder` & debug cards strictly behind `BuildConfig.DEBUG && DemoDataSeeder.isDemoMode(...)`; removed shared Firebase auto-seeding (`NearbySeedHelper.seedIfEmpty` disabled in production). |
+
