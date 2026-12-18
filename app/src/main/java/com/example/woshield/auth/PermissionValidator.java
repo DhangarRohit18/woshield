@@ -69,7 +69,7 @@ public final class PermissionValidator {
         if (actorUid != null && actorUid.equals(ownerUid)) {
             return true;
         }
-        return permissions != null && permissions.isCanViewLocation();
+        return permissions != null && permissions.isCanViewLocationAt(nowMs);
     }
 
     public static boolean canReceiveSosAlerts(@Nullable String actorUid, @Nullable String ownerUid,
@@ -80,7 +80,7 @@ public final class PermissionValidator {
         if (actorUid != null && actorUid.equals(ownerUid)) {
             return true;
         }
-        return permissions != null && permissions.isCanReceiveSos();
+        return permissions != null && permissions.isCanReceiveSosAt(nowMs);
     }
 
     public static boolean canViewRoutines(@Nullable String actorUid, @Nullable String ownerUid,
@@ -91,6 +91,6 @@ public final class PermissionValidator {
         if (actorUid != null && actorUid.equals(ownerUid)) {
             return true;
         }
-        return permissions != null && (permissions.isCanViewJourney() || permissions.isCanReceiveRoutineUpdates());
+        return permissions != null && (permissions.isCanViewJourneyAt(nowMs) || permissions.isCanReceiveRoutineUpdatesAt(nowMs));
     }
 }

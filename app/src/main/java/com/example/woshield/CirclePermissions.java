@@ -42,20 +42,28 @@ public class CirclePermissions implements Serializable {
     }
 
     public boolean isExpired() {
-        return expiresAt > 0 && System.currentTimeMillis() > expiresAt;
+        return isExpiredAt(System.currentTimeMillis());
+    }
+
+    public boolean isExpiredAt(long nowMs) {
+        return expiresAt > 0 && nowMs > expiresAt;
     }
 
     // Getters and Setters
     public boolean isCanViewStatus() { return canViewStatus && !isExpired(); }
+    public boolean isCanViewStatusAt(long nowMs) { return canViewStatus && !isExpiredAt(nowMs); }
     public void setCanViewStatus(boolean canViewStatus) { this.canViewStatus = canViewStatus; }
 
     public boolean isCanViewLocation() { return canViewLocation && !isExpired(); }
+    public boolean isCanViewLocationAt(long nowMs) { return canViewLocation && !isExpiredAt(nowMs); }
     public void setCanViewLocation(boolean canViewLocation) { this.canViewLocation = canViewLocation; }
 
     public boolean isCanViewJourney() { return canViewJourney && !isExpired(); }
+    public boolean isCanViewJourneyAt(long nowMs) { return canViewJourney && !isExpiredAt(nowMs); }
     public void setCanViewJourney(boolean canViewJourney) { this.canViewJourney = canViewJourney; }
 
     public boolean isCanReceiveSos() { return canReceiveSos && !isExpired(); }
+    public boolean isCanReceiveSosAt(long nowMs) { return canReceiveSos && !isExpiredAt(nowMs); }
     public void setCanReceiveSos(boolean canReceiveSos) { this.canReceiveSos = canReceiveSos; }
 
     public boolean isCanReceiveAssistance() { return canReceiveAssistance && !isExpired(); }
@@ -65,6 +73,7 @@ public class CirclePermissions implements Serializable {
     public void setCanReceiveMissedCheckIns(boolean canReceiveMissedCheckIns) { this.canReceiveMissedCheckIns = canReceiveMissedCheckIns; }
 
     public boolean isCanReceiveRoutineUpdates() { return canReceiveRoutineUpdates && !isExpired(); }
+    public boolean isCanReceiveRoutineUpdatesAt(long nowMs) { return canReceiveRoutineUpdates && !isExpiredAt(nowMs); }
     public void setCanReceiveRoutineUpdates(boolean canReceiveRoutineUpdates) { this.canReceiveRoutineUpdates = canReceiveRoutineUpdates; }
 
     public long getExpiresAt() { return expiresAt; }

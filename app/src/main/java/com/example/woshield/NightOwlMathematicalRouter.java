@@ -358,10 +358,12 @@ public class NightOwlMathematicalRouter {
             }
         }
 
-        // 2. High-Precision Online Nominatim OpenStreetMap Geocoding
-        double[] onlineCoords = fetchOnlineNominatimCoordinates(dest);
-        if (onlineCoords != null) {
-            return onlineCoords;
+        // 2. High-Precision Online Nominatim OpenStreetMap Geocoding (Android runtime only)
+        if (context != null) {
+            double[] onlineCoords = fetchOnlineNominatimCoordinates(dest);
+            if (onlineCoords != null) {
+                return onlineCoords;
+            }
         }
 
         // 3. Android Native Geocoder

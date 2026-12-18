@@ -253,11 +253,26 @@ public class OfflineMeshSosManager {
         }
     }
 
+    @android.annotation.SuppressLint("InlinedApi")
     public static void promptTurnOnBluetooth(Context context) {
         try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.BLUETOOTH_CONNECT)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                Intent settingsIntent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
+                settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(settingsIntent);
+                return;
+            }
             Intent enableBtIntent = new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE);
             enableBtIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(enableBtIntent);
+        } catch (SecurityException se) {
+            try {
+                Intent settingsIntent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
+                settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(settingsIntent);
+            } catch (Exception ignored) {}
         } catch (Exception e) {
             try {
                 Intent settingsIntent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);

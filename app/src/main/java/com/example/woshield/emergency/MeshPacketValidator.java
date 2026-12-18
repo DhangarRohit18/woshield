@@ -4,8 +4,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.example.woshield.core.UnifiedLocationManager;
-
-import org.json.JSONObject;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -108,17 +109,17 @@ public final class MeshPacketValidator {
         String canonical = buildCanonicalString(PROTOCOL_VERSION, safeAlertId, senderFp, timestampMs, nonce, latitude, longitude);
         String integrityTag = sha256Hex(canonical);
 
-        JSONObject json = new JSONObject();
-        json.put("v", PROTOCOL_VERSION);
-        json.put("type", PACKET_TYPE);
-        json.put("alertId", safeAlertId);
-        json.put("senderFp", senderFp);
-        json.put("timestamp", timestampMs);
-        json.put("nonce", nonce);
-        json.put("latitude", latitude);
-        json.put("longitude", longitude);
-        json.put("reason", safeReason);
-        json.put("digest", integrityTag);
+        JsonObject json = new JsonObject();
+        json.addProperty("v", PROTOCOL_VERSION);
+        json.addProperty("type", PACKET_TYPE);
+        json.addProperty("alertId", safeAlertId);
+        json.addProperty("senderFp", senderFp);
+        json.addProperty("timestamp", timestampMs);
+        json.addProperty("nonce", nonce);
+        json.addProperty("latitude", latitude);
+        json.addProperty("longitude", longitude);
+        json.addProperty("reason", safeReason);
+        json.addProperty("digest", integrityTag);
         return json.toString();
     }
 
@@ -131,17 +132,22 @@ public final class MeshPacketValidator {
             return ValidationResult.rejected("Empty or oversized packet", false, false);
         }
         try {
-            JSONObject json = new JSONObject(jsonStr);
-            String type = json.optString("type", "");
-            int version = json.optInt("v", 1);
+            JsonElement parsed = JsonParser.parseString(jsonStr);
+            if (!parsed.isJsonObject()) {
+                return ValidationResult.rejected("Malformed JSON packet", false, false);
+            }
+            JsonObject json = parsed.getAsJsonObject();
+            String type = json.has("type") && !json.get("type").isJsonNull() ? json.get("type").getAsString() : "";
+            int version = json.has("v") && !json.get("v").isJsonNull() ? json.get("v").getAsInt() : 1;
             if (!PACKET_TYPE.equals(type) && !LEGACY_PACKET_TYPE.equals(type)) {
                 return ValidationResult.rejected("Unsupported packet type", false, false);
             }
 
-            String alertId = sanitizeText(json.optString("alertId", ""), 64);
-            String senderFp = sanitizeText(
-                    json.has("senderFp") ? json.optString("senderFp", "") : fingerprint(json.optString("senderDeviceId", "")),
-                    32);
+            String alertId = sanitizeText(json.has("alertId") && !json.get("alertId").isJsonNull() ? json.get("alertId").getAsString() : "", 64);
+            String rawSender = json.has("senderFp") && !json.get("senderFp").isJsonNull()
+                    ? json.get("senderFp").getAsString()
+                    : fingerprint(json.has("senderDeviceId") && !json.get("senderDeviceId").isJsonNull() ? json.get("senderDeviceId").getAsString() : "");
+            String senderFp = sanitizeText(rawSender, 32);
             if (alertId.isEmpty() || senderFp.isEmpty()) {
                 return ValidationResult.rejected("Missing alertId or sender fingerprint", false, false);
             }
@@ -150,23 +156,23 @@ public final class MeshPacketValidator {
                 return ValidationResult.rejected("Self-originated packet ignored", false, false);
             }
 
-            long ts = json.optLong("timestamp", 0L);
+            long ts = json.has("timestamp") && !json.get("timestamp").isJsonNull() ? json.get("timestamp").getAsLong() : 0L;
             if (ts <= 0L || Math.abs(nowMs - ts) > MAX_CLOCK_SKEW_MS) {
                 return ValidationResult.rejected("Packet timestamp outside freshness window", true, false);
             }
 
-            double lat = json.optDouble("latitude", Double.NaN);
-            double lon = json.optDouble("longitude", Double.NaN);
+            double lat = json.has("latitude") && !json.get("latitude").isJsonNull() ? json.get("latitude").getAsDouble() : Double.NaN;
+            double lon = json.has("longitude") && !json.get("longitude").isJsonNull() ? json.get("longitude").getAsDouble() : Double.NaN;
             if (!UnifiedLocationManager.isValidLatLng(lat, lon)) {
                 return ValidationResult.rejected("Invalid packet coordinates", false, false);
             }
 
-            String nonce = sanitizeText(json.optString("nonce", ""), 32);
+            String nonce = sanitizeText(json.has("nonce") && !json.get("nonce").isJsonNull() ? json.get("nonce").getAsString() : "", 32);
             if (PACKET_TYPE.equals(type)) {
                 if (nonce.isEmpty()) {
                     return ValidationResult.rejected("Missing replay nonce", false, false);
                 }
-                String suppliedDigest = json.optString("digest", "");
+                String suppliedDigest = json.has("digest") && !json.get("digest").isJsonNull() ? json.get("digest").getAsString() : "";
                 String expectedDigest = sha256Hex(buildCanonicalString(version, alertId, senderFp, ts, nonce, lat, lon));
                 if (!expectedDigest.equalsIgnoreCase(suppliedDigest)) {
                     return ValidationResult.rejected("Packet integrity digest mismatch", false, false);
@@ -182,7 +188,7 @@ public final class MeshPacketValidator {
                 return ValidationResult.rejected("Sender rate limit exceeded", false, true);
             }
 
-            String safeReason = sanitizeText(json.optString("reason", "Emergency SOS Alert"), 120);
+            String safeReason = sanitizeText(json.has("reason") && !json.get("reason").isJsonNull() ? json.get("reason").getAsString() : "Emergency SOS Alert", 120);
             String safeMapUrl = String.format(Locale.US,
                     "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f", lat, lon);
 
