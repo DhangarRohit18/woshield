@@ -83,13 +83,13 @@ public final class UserSessionManager {
                 .putString(KEY_USER_EMAIL, email != null ? email.trim() : "")
                 .putString(KEY_USER_ROLE, safeRole)
                 .putString(KEY_AUTH_TYPE, authType != null ? authType : AUTH_FIREBASE)
-                .apply();
+                .commit();
     }
 
     public void clearSession() {
         authService.signOut();
         SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit().clear().apply();
+        prefs.edit().clear().commit();
     }
 
     public static Class<?> resolveLandingActivity(boolean authenticated, @Nullable String role) {

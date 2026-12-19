@@ -132,17 +132,19 @@ public class SignupActivity extends AppCompatActivity {
                 .addOnCompleteListener(task -> {
                     if (task.isSuccessful()) {
                         String userId = mAuth.getCurrentUser().getUid();
+                        SessionManager.saveSession(SignupActivity.this, userId, email, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);
                         User user = new User(name, email, "user");
                         firestore.collection("Users").document(userId).set(user)
                                 .addOnCompleteListener(dbTask -> {
                                     if (dbTask.isSuccessful()) {
-                                        SessionManager.saveSession(SignupActivity.this, email, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);
                                         Toast.makeText(SignupActivity.this, "Registration Successful!", Toast.LENGTH_SHORT).show();
-                                        startActivity(new Intent(SignupActivity.this, HomePage.class));
-                                        finish();
                                     } else {
-                                        Toast.makeText(SignupActivity.this, "DB Error: " + dbTask.getException().getMessage(), Toast.LENGTH_SHORT).show();
+                                        Toast.makeText(SignupActivity.this, "Account created; profile sync pending", Toast.LENGTH_SHORT).show();
                                     }
+                                    Intent homeIntent = new Intent(SignupActivity.this, HomePage.class);
+                                    homeIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                                    startActivity(homeIntent);
+                                    finish();
                                 });
                     } else {
                         Toast.makeText(SignupActivity.this, "Auth Failed: " + task.getException().getMessage(), Toast.LENGTH_SHORT).show();

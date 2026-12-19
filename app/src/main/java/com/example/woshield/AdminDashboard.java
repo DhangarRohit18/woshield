@@ -49,13 +49,18 @@ public class AdminDashboard extends AppCompatActivity {
             Toast.makeText(this, "Platform safety advisories active", Toast.LENGTH_SHORT).show();
         });
 
-        btnLogout.setOnClickListener(v -> {
-            SessionManager.clearSession(AdminDashboard.this);
-            FirebaseAuth.getInstance().signOut();
-            Intent intent = new Intent(AdminDashboard.this, LoginActivity.class);
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            startActivity(intent);
-            finish();
-        });
+        btnLogout.setOnClickListener(v -> new androidx.appcompat.app.AlertDialog.Builder(AdminDashboard.this)
+                .setTitle("Log out of WoShield?")
+                .setMessage("You will remain signed in automatically unless you log out.")
+                .setPositiveButton("Log Out", (dialog, which) -> {
+                    SessionManager.clearSession(AdminDashboard.this);
+                    FirebaseAuth.getInstance().signOut();
+                    Intent intent = new Intent(AdminDashboard.this, LoginActivity.class);
+                    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    startActivity(intent);
+                    finish();
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
     }
 }

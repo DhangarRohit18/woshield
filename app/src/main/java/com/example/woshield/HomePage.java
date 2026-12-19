@@ -296,7 +296,16 @@ public class HomePage extends AppCompatActivity {
 
         // Profile and Logout Actions
         findViewById(R.id.btn_profile).setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
-        findViewById(R.id.btn_logout).setOnClickListener(v -> performLogout());
+        findViewById(R.id.btn_logout).setOnClickListener(v -> confirmAndLogout());
+    }
+
+    private void confirmAndLogout() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Log out of WoShield?")
+                .setMessage("You will remain signed in automatically unless you log out. Background voice/hardware safety monitoring will stop after logout.")
+                .setPositiveButton("Log Out", (dialog, which) -> performLogout())
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void performLogout() {

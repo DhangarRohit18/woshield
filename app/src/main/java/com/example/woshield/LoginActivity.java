@@ -200,27 +200,40 @@ public class LoginActivity extends AppCompatActivity {
     private void checkUserRole() {
         FirebaseUser user = mAuth.getCurrentUser();
         if (user != null) {
+            String userUid = user.getUid();
             String userEmail = user.getEmail() != null ? user.getEmail() : "";
-            firestore.collection("Users").document(user.getUid()).get()
+            firestore.collection("Users").document(userUid).get()
                     .addOnSuccessListener(snapshot -> {
                         if (snapshot != null && snapshot.exists()) {
                             String role = snapshot.getString("role");
                             if (SessionManager.ROLE_ADMIN.equalsIgnoreCase(role)) {
-                                SessionManager.saveSession(LoginActivity.this, userEmail, SessionManager.ROLE_ADMIN, SessionManager.AUTH_FIREBASE);
+                                SessionManager.saveSession(LoginActivity.this, userUid, userEmail, SessionManager.ROLE_ADMIN, SessionManager.AUTH_FIREBASE);
                                 startActivity(new Intent(LoginActivity.this, AdminDashboard.class));
                             } else {
-                                SessionManager.saveSession(LoginActivity.this, userEmail, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);
+                                SessionManager.saveSession(LoginActivity.this, userUid, userEmail, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);
                                 startActivity(new Intent(LoginActivity.this, HomePage.class));
                             }
                             finish();
                         } else {
-                            SessionManager.saveSession(LoginActivity.this, userEmail, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);
+                            SessionManager.saveSession(LoginActivity.this, userUid, userEmail, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);
                             startActivity(new Intent(LoginActivity.this, HomePage.class));
                             finish();
                         }
                     })
-                    .addOnFailureListener(e ->
-                            Toast.makeText(LoginActivity.this, "Database Error", Toast.LENGTH_SHORT).show());
+                    .addOnFailureListener(e -> {
+                        SessionManager.saveSession(
+                                LoginActivity.this,
+                                userUid,
+                                userEmail,
+                                SessionManager.getUserRole(LoginActivity.this),
+                                SessionManager.AUTH_FIREBASE
+                        );
+                        Toast.makeText(LoginActivity.this, "Signed in (offline role cache)", Toast.LENGTH_SHORT).show();
+                        Intent landing = SessionManager.createLandingIntent(LoginActivity.this);
+                        landing.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                        startActivity(landing);
+                        finish();
+                    });
         }
     }
 
