@@ -584,7 +584,12 @@ public class OfflineMeshSosManager {
             filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
             filter.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
             registeredHardwareContext = context.getApplicationContext();
-            registeredHardwareContext.registerReceiver(hardwareStateReceiver, filter);
+            androidx.core.content.ContextCompat.registerReceiver(
+                    registeredHardwareContext,
+                    hardwareStateReceiver,
+                    filter,
+                    androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+            );
         } catch (Exception e) {
             Log.w(TAG, "HardwareStateReceiver registration: " + e.getMessage());
         }

@@ -65,13 +65,30 @@ android {
             }
             minifyEnabled true
             shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("androidx.datastore:datastore-preferences-jvm"))
+                .using(module("androidx.datastore:datastore-preferences-android:1.1.7"))
+                .because("Firebase DataStorage requires Android DataStore AAR (PreferenceDataStoreDelegateKt)")
+        substitute(module("androidx.datastore:datastore-jvm"))
+                .using(module("androidx.datastore:datastore-android:1.1.7"))
+                .because("Use Android DataStore AAR instead of pure JVM JAR")
+        substitute(module("androidx.datastore:datastore-core-jvm"))
+                .using(module("androidx.datastore:datastore-core-android:1.1.7"))
+                .because("Use Android DataStore Core AAR instead of pure JVM JAR")
+        substitute(module("androidx.datastore:datastore-preferences-core-jvm"))
+                .using(module("androidx.datastore:datastore-preferences-core-android:1.1.7"))
+                .because("Use Android DataStore Preferences Core AAR instead of pure JVM JAR")
     }
 }
 

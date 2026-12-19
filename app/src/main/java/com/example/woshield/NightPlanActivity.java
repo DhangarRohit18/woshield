@@ -1070,7 +1070,10 @@ public class NightPlanActivity extends AppCompatActivity {
         }
 
         try {
-            startService(new Intent(this, SurakshaService.class));
+            if (androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED) {
+                androidx.core.content.ContextCompat.startForegroundService(this, new Intent(this, SurakshaService.class));
+            }
         } catch (Exception ignored) {}
 
         showJourneyOngoingNotification(formattedTime, deadlineMs - System.currentTimeMillis());

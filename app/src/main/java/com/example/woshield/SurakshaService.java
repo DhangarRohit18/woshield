@@ -78,6 +78,11 @@ public class SurakshaService extends Service {
     private String audioFilePath;
     private boolean isRecording = false;
 
+    private boolean hasAudioPermission() {
+        return ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -87,7 +92,9 @@ public class SurakshaService extends Service {
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
         firestore = FirebaseFirestore.getInstance();
 
-        initializeSpeechRecognizer();
+        if (hasAudioPermission()) {
+            initializeSpeechRecognizer();
+        }
         loadRedZones();
         setupHardwareBridgeListeners();
         startLocationTracking();
@@ -395,8 +402,24 @@ public class SurakshaService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         createNotificationChannel();
-        updateDefaultNotification();
-        startListening();
+        if (!hasAudioPermission() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Log.w(TAG, "RECORD_AUDIO permission missing; deferring SurakshaService foreground start.");
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        try {
+            updateDefaultNotification();
+            if (hasAudioPermission()) {
+                if (speechRecognizer == null) {
+                    initializeSpeechRecognizer();
+                }
+                startListening();
+            }
+        } catch (SecurityException se) {
+            Log.w(TAG, "Foreground service permission missing for SurakshaService", se);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         return START_STICKY;
     }
 

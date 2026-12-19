@@ -588,6 +588,14 @@ public class HomePage extends AppCompatActivity {
         if (switchService != null) {
             switchService.setChecked(isEnabled);
             switchService.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (isChecked && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    prefs.edit().putBoolean("service_enabled", true).apply();
+                    requestRequiredPermissions();
+                    Toast.makeText(this, "Grant microphone permission to activate Voice Shield", Toast.LENGTH_SHORT).show();
+                    updateSafetyStatusUI();
+                    return;
+                }
                 prefs.edit().putBoolean("service_enabled", isChecked).apply();
                 if (isChecked) {
                     startSurakshaService();
@@ -603,14 +611,25 @@ public class HomePage extends AppCompatActivity {
 
     private void checkInitialServiceState() {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        if (prefs.getBoolean("service_enabled", true)) {
+        if (prefs.getBoolean("service_enabled", true)
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
             startSurakshaService();
         }
     }
 
     private void startSurakshaService() {
-        Intent serviceIntent = new Intent(this, SurakshaService.class);
-        ContextCompat.startForegroundService(this, serviceIntent);
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            Log.i(TAG, "Deferring SurakshaService start until RECORD_AUDIO permission is granted");
+            return;
+        }
+        try {
+            Intent serviceIntent = new Intent(this, SurakshaService.class);
+            ContextCompat.startForegroundService(this, serviceIntent);
+        } catch (Exception e) {
+            Log.w(TAG, "Unable to start SurakshaService: " + e.getMessage());
+        }
     }
 
     private void stopSurakshaService() {
@@ -871,6 +890,9 @@ public class HomePage extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == PERMISSIONS_REQUEST_CODE) {
+            if (PreferenceManager.getDefaultSharedPreferences(this).getBoolean("service_enabled", true)) {
+                startSurakshaService();
+            }
             requestBackgroundLocationPermission();
         }
     }
@@ -885,7 +907,7 @@ public class HomePage extends AppCompatActivity {
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
         if (id == R.id.action_logout) {
-            performLogout();
+            confirmAndLogout();
             return true;
         } else if (id == R.id.action_profile) {
             startActivity(new Intent(this, ProfileActivity.class));

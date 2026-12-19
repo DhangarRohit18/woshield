@@ -41,8 +41,11 @@ public class SignupActivity extends AppCompatActivity {
         shakeDetector = new ShakeDetector(() -> sendEmergencySms());
         shakeDetector.registerSensor(this);
 
-        Intent serviceIntent = new Intent(this, PowerButtonService.class);
-        startService(serviceIntent);
+        try {
+            Intent serviceIntent = new Intent(this, PowerButtonService.class);
+            startService(serviceIntent);
+        } catch (Exception ignored) {
+        }
 
         mAuth = FirebaseAuth.getInstance();
         firestore = FirebaseFirestore.getInstance();

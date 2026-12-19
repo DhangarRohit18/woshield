@@ -24,9 +24,22 @@
     @com.google.firebase.firestore.PropertyName <methods>;
     @com.google.firebase.firestore.IgnoreExtraProperties <fields>;
 }
--dontwarn com.cloudinary.**
-
-# WorkManager
+# WorkManager, Startup, DataStore & Room
+-keep class androidx.work.** { *; }
 -keep class * extends androidx.work.Worker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class * extends androidx.startup.Initializer { *; }
+-keep class androidx.startup.** { *; }
+-keep class androidx.datastore.** { *; }
+-keep class * extends androidx.room.RoomDatabase { *; }
+
+# Keep Glide & Cloudinary image/upload pipelines intact without unsafe constructor merging
+-keep class com.bumptech.glide.** { *; }
+-keep class com.facebook.** { *; }
+-keep class com.cloudinary.** { *; }
+-dontwarn com.cloudinary.**
+-dontwarn com.facebook.**

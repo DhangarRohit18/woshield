@@ -12,17 +12,17 @@ public class WoShieldApplication extends Application implements OnMapsSdkInitial
         // Use Renderer.LEGACY with safe fallback to avoid Phenotype.API / broker exceptions
         try {
             MapsInitializer.initialize(getApplicationContext(), MapsInitializer.Renderer.LEGACY, this);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             try {
                 MapsInitializer.initialize(getApplicationContext(), null, null);
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
             }
         }
 
         try {
             OfflineEmergencyManager.registerNetworkCallback(this);
             OfflineEmergencyManager.flushPendingQueue(this);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             android.util.Log.w("WoShieldApplication", "Failed initializing emergency auto-sync listener", e);
         }
 
@@ -31,7 +31,7 @@ public class WoShieldApplication extends Application implements OnMapsSdkInitial
             if (prefs.getBoolean("offline_mesh_enabled", false)) {
                 OfflineMeshSosManager.startMeshReceiver(this);
             }
-        } catch (Exception e) {
+        } catch (Throwable e) {
             android.util.Log.w("WoShieldApplication", "Failed starting offline mesh receiver", e);
         }
     }
