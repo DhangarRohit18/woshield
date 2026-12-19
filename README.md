@@ -10,7 +10,7 @@
 - **Build & Target SDK**: AGP 8.1.4, `compileSdk 34`, `targetSdk 34`, `minSdk 24`.
 - **Local Persistence & Background Sync**: Room `2.6.1` (`WoShieldDatabase` — `PendingEmergencyDao`, `ReplayGuardDao`, `SafetyAuditLogDao`), WorkManager `2.9.0` (`EmergencyOutboxSyncWorker`).
 - **Backend & Cloud**: Firebase BOM `35.1.0` (Firebase Authentication `25.0.0`, Cloud Firestore `27.1.0`, Firebase Storage `23.0.0`, Firebase Cloud Messaging `26.0.1`) and Node 18 Cloud Functions (`functions/index.js`).
-- **Companion Hardware**: ESP32 DevKit V1 (`ESP-WROOM-32`) companion (`hardware/woshield_pendant/woshield_pendant.ino`) integrating INMP441 I2S MEMS microphone, UART GPS (`NEO-6M` / `L76K`), `SW-420` digital vibration sensor, single push button (hold 2 s SOS / short tap Safe-Cancel), NVS offline SOS outbox, and Cloud Firestore REST `:commit` integration.
+- **Companion Hardware**: ESP32 DevKit V1 (`ESP-WROOM-32`) companion (`hardware/woshield_pendant/woshield_pendant.ino`) integrating INMP441 I2S MEMS microphone, UART GPS (`NEO-6M` / `L76K`), `SW-420` digital vibration sensor, single push button (hold 2 s SOS / short tap Safe-Cancel), passwordless Firebase Anonymous Auth (with Test-Mode device-path fallback), NVS offline SOS outbox, and Cloud Firestore REST streaming.
 - **Maps & Location**: Google Play Services Maps `18.2.0`, Location `21.2.0`, Google Places `3.3.0`, plus hybrid Leaflet web radar (`nightshift_leaflet_map.html`) and custom vector fallback (`OfflineNightMapView`).
 - **Networking & Media**: Retrofit `2.9.0`, OkHttp logging interceptor `4.9.3`, Gson `2.10.1`, Glide `4.12.0`, Cloudinary Android SDK `2.3.1` (optional unsigned preset upload).
 

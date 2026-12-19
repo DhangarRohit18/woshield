@@ -1,7 +1,7 @@
 /*
  * WoShield Smart Safety Companion Firmware
  * Target Board: ESP32 DevKit V1 (30-pin or 38-pin ESP-WROOM-32)
- * Target Backend: Cloud Firestore (Project: woshield-48a63)
+ * Target Backend: Cloud Firestore (Project: woshield-48a63) — No email/password required
  *
  * Connected Peripherals:
  *   1) INMP441 I2S MEMS Microphone   (3.3V, WS=GPIO25, SCK=GPIO26, SD=GPIO33, L/R=GND)
@@ -12,12 +12,11 @@
  *      - Short Tap   : Mark active alert RESOLVED / Cancel 5s sensor pre-alert countdown
  *   5) Onboard Status LED            (GPIO2)
  *
- * Cloud Firestore Paths Written Automatically:
- *   - Users/{uid}/hardware/esp32_pendant      : Live mic RMS, vibration pulses, button state, GPS fix & coords (every 5s + state change)
- *   - Users/{uid}/hardwareEvents/{eventId}    : Timestamped log for boot, mic peaks, vibration spikes, button taps, GPS fix & SOS
- *   - LiveLocations/{uid}                     : Real-time GPS coordinates whenever a valid satellite fix is active
- *   - emergencyAlerts/{alertId}               : Canonical SOS alert triggering Cloud Function fanoutSosToFamilyCircle + FCM push
- *   - Users/{uid}/alerts/{alertId}            : Personal SOS feed visible inside Android SOSLogActivity & FamilyDashboard
+ * Authentication Mode (Zero Email / Zero Password):
+ *   - Automatically signs in via Firebase Anonymous Auth (persisting refreshToken + UID in NVS)
+ *     when strict firestore.rules are deployed.
+ *   - If Anonymous Auth is not enabled yet and Firestore is in Test Mode, falls back to direct
+ *     Firestore REST writes under hardwareDevices/{deviceId}.
  *
  * Required Arduino IDE Libraries:
  *   - ArduinoJson (>= 7.0) by Benoit Blanchon
@@ -57,16 +56,17 @@ static const unsigned long TELEMETRY_SYNC_MS      = 5000;        // Stream live 
 static const unsigned long EVENT_LOG_DEBOUNCE_MS  = 3000;        // Min gap between repeated sensor spike logs
 static const unsigned long LOCATION_HEARTBEAT_MS  = 15000;       // Update LiveLocations every 15s when GPS fixed
 static const unsigned long TOKEN_REFRESH_MS       = 45UL * 60UL * 1000UL;
+static const unsigned long AUTH_RETRY_COOLDOWN_MS = 60000;       // Retry Anonymous Auth if unavailable
 static const unsigned long GPS_BAUD               = 9600;
 
 // INMP441 Acoustic Thresholds (calibrate via Serial "[Telemetry] MicRMS=..." output)
-static const float         MIC_SPIKE_LOG_RMS      = 1200.0f;     // Lower threshold: logs speech/clap activity to Firestore
-static const float         MIC_RMS_THRESHOLD      = 3200.0f;     // Distress threshold: loud clap/scream exceeds ~3200 RMS
-static const int           MIC_SUSTAINED_HITS_REQ = 4;           // Require 4 sustained loud DMA buffers
+static const float         MIC_SPIKE_LOG_RMS      = 1200.0f;     // Logs loud audio activity to Firestore
+static const float         MIC_RMS_THRESHOLD      = 3200.0f;     // Distress threshold: loud scream/clap
+static const int           MIC_SUSTAINED_HITS_REQ = 4;           // 4 sustained loud DMA frames
 
 // SW-420 Vibration / Struggle Thresholds (ISR counts every rising edge!)
 static const unsigned long VIB_WINDOW_MS          = 2000;
-static const int           VIB_SPIKE_LOG_PULSES   = 3;           // Lower threshold: logs vibration activity to Firestore
+static const int           VIB_SPIKE_LOG_PULSES   = 3;           // Logs vibration bursts to Firestore
 static const int           VIB_PULSES_THRESHOLD   = 14;          // Severe shake/impact triggers SOS pre-alert
 
 static const char*         NTP_SERVER_1           = "pool.ntp.org";
@@ -80,10 +80,13 @@ Preferences nvs;
 String idToken = "";
 String refreshToken = "";
 String uid = "";
+String deviceId = "";
 String lastActiveAlertId = "";
 String lastButtonAction = "NONE";
+bool directNoAuthFallback = false;
 
 unsigned long lastTokenMs = 0;
+unsigned long lastAuthAttemptMs = 0;
 unsigned long lastTelemetrySyncMs = 0;
 unsigned long lastLocationPushMs = 0;
 unsigned long lastAutoSensorTriggerMs = 0;
@@ -96,14 +99,14 @@ bool ntpSynced = false;
 bool bootLogged = false;
 bool gpsFirstFixLogged = false;
 
-// Push Button State Machine (Hold = SOS, Short Tap = Cancel/Safe)
+// Push Button State Machine
 bool lastRawButton = HIGH;
 bool stableButtonDown = false;
 unsigned long lastDebounceMs = 0;
 unsigned long buttonPressStartMs = 0;
 bool manualHoldTriggered = false;
 
-// Multi-Sensor Pre-Alert State Machine (cancellable by short button tap!)
+// Multi-Sensor Pre-Alert State Machine
 bool preAlertActive = false;
 unsigned long preAlertStartMs = 0;
 String pendingAutoTriggerSource = "";
@@ -124,7 +127,7 @@ int intervalVibPulses = 0;
 // ================= ISR & DECLARATIONS =================
 void IRAM_ATTR onVibrationPulseISR() {
   unsigned long nowUs = micros();
-  if (nowUs - isrLastEdgeUs > 3000UL) { // 3ms hardware switch debounce inside ISR
+  if (nowUs - isrLastEdgeUs > 3000UL) {
     isrVibPulses++;
     isrLastEdgeUs = nowUs;
   }
@@ -138,8 +141,14 @@ void handlePushButton();
 void triggerImmediateSos(const String& triggerSource, const String& reason);
 void cancelOrMarkSafe();
 void connectWiFiAndSyncTime();
-bool signInFirebaseAuth();
+bool ensureFirestoreSession();
+bool signInAnonymousFirebaseAuth();
 bool refreshFirebaseToken();
+bool canWriteFirestore();
+void attachAuthHeader(HTTPClient& http);
+String getDeviceHardwareDocPath();
+String getDeviceEventDocPath(const String& eventId);
+String getUserAlertDocPath(const String& alertId);
 bool syncHardwareTelemetryToFirestore();
 bool logHardwareEventToFirestore(const String& eventType, const String& details);
 bool dispatchSosToFirestore(const String& alertId, const String& triggerSource, const String& reason,
@@ -151,13 +160,14 @@ void queuePendingSosNvs(const String& alertId, const String& triggerSource, cons
 void flushPendingOfflineSos();
 void blinkLed(int count, int onMs, int offMs);
 uint64_t getEpochMillis();
+String generateDeviceId();
 String generateAlertId(uint64_t epochMs);
 String generateEventId(uint64_t epochMs);
 
 void setup() {
   Serial.begin(115200);
   delay(300);
-  Serial.println("\n[WoShield] Booting ESP32 DevKit Companion (Cloud Firestore Live Stream)...");
+  Serial.println("\n[WoShield] Booting ESP32 DevKit Companion (Passwordless Cloud Firestore)...");
 
   pinMode(PIN_SOS_BUTTON, INPUT_PULLUP);
   pinMode(PIN_VIBRATION_DO, INPUT);
@@ -165,8 +175,12 @@ void setup() {
   pinMode(PIN_STATUS_LED, OUTPUT);
   digitalWrite(PIN_STATUS_LED, LOW);
 
+  deviceId = generateDeviceId();
+
   nvs.begin("woshield", false);
   lastActiveAlertId = nvs.getString("lastAlert", "");
+  uid = nvs.getString("uid", "");
+  refreshToken = nvs.getString("refreshTok", "");
 
   gpsSerial.setRxBufferSize(1024);
   gpsSerial.begin(GPS_BAUD, SERIAL_8N1, PIN_GPS_RX2, PIN_GPS_TX2);
@@ -174,12 +188,15 @@ void setup() {
 
   blinkLed(2, 100, 100);
   connectWiFiAndSyncTime();
-  if (WiFi.status() == WL_CONNECTED && signInFirebaseAuth()) {
-    flushPendingOfflineSos();
-    if (!bootLogged) {
-      bootLogged = logHardwareEventToFirestore("BOOT_ONLINE", "ESP32 hardware initialized and connected to Firestore.");
+  if (WiFi.status() == WL_CONNECTED) {
+    ensureFirestoreSession();
+    if (canWriteFirestore()) {
+      flushPendingOfflineSos();
+      if (!bootLogged) {
+        bootLogged = logHardwareEventToFirestore("BOOT_ONLINE", "ESP32 hardware initialized (" + deviceId + ").");
+      }
+      syncHardwareTelemetryToFirestore();
     }
-    syncHardwareTelemetryToFirestore();
   }
 }
 
@@ -188,25 +205,25 @@ void loop() {
 
   if (WiFi.status() != WL_CONNECTED) {
     connectWiFiAndSyncTime();
-  } else if (uid.length() == 0) {
-    if (signInFirebaseAuth() && !bootLogged) {
-      bootLogged = logHardwareEventToFirestore("BOOT_ONLINE", "ESP32 connected to Firestore.");
+  } else if (idToken.length() == 0 && (lastAuthAttemptMs == 0 || millis() - lastAuthAttemptMs > AUTH_RETRY_COOLDOWN_MS)) {
+    ensureFirestoreSession();
+    if (canWriteFirestore() && !bootLogged) {
+      bootLogged = logHardwareEventToFirestore("BOOT_ONLINE", "ESP32 connected to Firestore (" + deviceId + ").");
       syncHardwareTelemetryToFirestore();
     }
-  } else if (millis() - lastTokenMs > TOKEN_REFRESH_MS) {
+  } else if (idToken.length() > 0 && (millis() - lastTokenMs > TOKEN_REFRESH_MS)) {
     if (!refreshFirebaseToken()) {
-      signInFirebaseAuth();
+      signInAnonymousFirebaseAuth();
     }
   }
 
-  if (WiFi.status() == WL_CONNECTED && idToken.length() > 0 && nvs.getBool("pendingSos", false)) {
+  if (WiFi.status() == WL_CONNECTED && canWriteFirestore() && nvs.getBool("pendingSos", false)) {
     flushPendingOfflineSos();
   }
 
   handlePushButton();
   checkVibrationAndMicSensors();
 
-  // Manage 5-second Pre-Alert countdown (gives user a window to tap Cancel on accidental drop)
   if (preAlertActive) {
     if (millis() - lastLedToggleMs >= 120) {
       lastLedToggleMs = millis();
@@ -220,9 +237,8 @@ void loop() {
     }
   }
 
-  // Push live GPS fix event & LiveLocations/{uid} when outdoor GPS is locked
   bool hasFix = gps.location.isValid() && gps.location.age() < 15000;
-  if (WiFi.status() == WL_CONNECTED && idToken.length() > 0 && hasFix) {
+  if (WiFi.status() == WL_CONNECTED && canWriteFirestore() && hasFix) {
     if (!gpsFirstFixLogged) {
       gpsFirstFixLogged = true;
       logHardwareEventToFirestore("GPS_FIX_ACQUIRED", "Satellite coordinates locked by GPS module.");
@@ -234,9 +250,7 @@ void loop() {
     }
   }
 
-  // Stream ALL live sensor readings to Users/{uid}/hardware/esp32_pendant every 5s
-  // Skip blocking network push while user is actively holding down the SOS button
-  if (!stableButtonDown && WiFi.status() == WL_CONNECTED && idToken.length() > 0 &&
+  if (!stableButtonDown && WiFi.status() == WL_CONNECTED && canWriteFirestore() &&
       (millis() - lastTelemetrySyncMs >= TELEMETRY_SYNC_MS)) {
     lastTelemetrySyncMs = millis();
     if (syncHardwareTelemetryToFirestore()) {
@@ -284,7 +298,6 @@ void handlePushButton() {
 }
 
 void checkVibrationAndMicSensors() {
-  // Snapshot & clear ISR pulse count atomically
   noInterrupts();
   uint32_t newPulses = isrVibPulses;
   isrVibPulses = 0;
@@ -302,7 +315,6 @@ void checkVibrationAndMicSensors() {
     vibWindowPulses = 0;
   }
 
-  // Read INMP441 I2S buffer & update live/peak RMS
   currentMicRms = readMicAcRms();
   if (currentMicRms > intervalPeakMicRms) {
     intervalPeakMicRms = currentMicRms;
@@ -313,7 +325,6 @@ void checkVibrationAndMicSensors() {
     micHighHits--;
   }
 
-  // Print serial monitor telemetry every 2s
   if (millis() - lastTelemetryPrintMs >= 2000) {
     lastTelemetryPrintMs = millis();
     Serial.printf("[Telemetry] MicRMS=%.1f Peak=%.1f VibWin=%d GPS_Fix=%d Sats=%lu\n",
@@ -324,8 +335,7 @@ void checkVibrationAndMicSensors() {
                   gps.satellites.isValid() ? gps.satellites.value() : 0);
   }
 
-  // Log moderate vibration / mic events into Firestore hardwareEvents even below SOS level
-  if (WiFi.status() == WL_CONNECTED && idToken.length() > 0 && !stableButtonDown) {
+  if (WiFi.status() == WL_CONNECTED && canWriteFirestore() && !stableButtonDown) {
     if (vibWindowPulses >= VIB_SPIKE_LOG_PULSES && (millis() - lastVibLogMs >= EVENT_LOG_DEBOUNCE_MS)) {
       lastVibLogMs = millis();
       logHardwareEventToFirestore("VIBRATION_SPIKE", "SW-420 vibration pulses detected: " + String(vibWindowPulses));
@@ -338,7 +348,6 @@ void checkVibrationAndMicSensors() {
     }
   }
 
-  // SOS auto pre-alert threshold check
   if (preAlertActive || (millis() - lastAutoSensorTriggerMs < SENSOR_COOLDOWN_MS && lastAutoSensorTriggerMs != 0)) {
     return;
   }
@@ -386,7 +395,7 @@ void triggerImmediateSos(const String& triggerSource, const String& reason) {
   Serial.printf("[WoShield] SOS DISPATCH -> id=%s src=%s gpsFix=%d (%.6f, %.6f)\n",
                 alertId.c_str(), triggerSource.c_str(), gpsFix ? 1 : 0, lat, lng);
 
-  if (WiFi.status() == WL_CONNECTED && idToken.length() > 0) {
+  if (WiFi.status() == WL_CONNECTED && canWriteFirestore()) {
     if (!dispatchSosToFirestore(alertId, triggerSource, reason, epochMs, gpsFix, lat, lng, hdop, sats)) {
       queuePendingSosNvs(alertId, triggerSource, reason, epochMs, gpsFix, lat, lng);
     } else {
@@ -395,7 +404,7 @@ void triggerImmediateSos(const String& triggerSource, const String& reason) {
       blinkLed(3, 120, 80);
     }
   } else {
-    Serial.println("[WoShield] Offline/unauthenticated — saving SOS in NVS Flash outbox.");
+    Serial.println("[WoShield] Offline — saving SOS in NVS Flash outbox.");
     queuePendingSosNvs(alertId, triggerSource, reason, epochMs, gpsFix, lat, lng);
   }
   digitalWrite(PIN_STATUS_LED, LOW);
@@ -415,7 +424,7 @@ void cancelOrMarkSafe() {
   }
 
   logHardwareEventToFirestore("BUTTON_SHORT_TAP_SAFE", "User pressed button short tap (Safe / Check-In).");
-  if (lastActiveAlertId.length() > 0 && WiFi.status() == WL_CONNECTED && idToken.length() > 0) {
+  if (lastActiveAlertId.length() > 0 && WiFi.status() == WL_CONNECTED && canWriteFirestore()) {
     Serial.println("[WoShield] Marking last active SOS as RESOLVED via short tap: " + lastActiveAlertId);
     if (resolveAlertInFirestore(lastActiveAlertId, getEpochMillis())) {
       lastActiveAlertId = "";
@@ -503,24 +512,34 @@ void connectWiFiAndSyncTime() {
   }
 }
 
-bool signInFirebaseAuth() {
+bool ensureFirestoreSession() {
+  lastAuthAttemptMs = millis();
+  if (refreshToken.length() > 0 && refreshFirebaseToken()) {
+    directNoAuthFallback = false;
+    return true;
+  }
+  if (signInAnonymousFirebaseAuth()) {
+    directNoAuthFallback = false;
+    return true;
+  }
+  // If Anonymous Auth is not enabled yet in Firebase Console, still attempt direct REST writes
+  // (works immediately when Firestore is created in Test Mode without login/email/password).
+  directNoAuthFallback = true;
+  Serial.println("[Auth] Proceeding with direct Firestore REST (device=" + deviceId + ").");
+  return true;
+}
+
+bool signInAnonymousFirebaseAuth() {
   WiFiClientSecure client;
-  client.setInsecure(); // Pin Google Trust Services Root CA for production hardware
+  client.setInsecure();
   HTTPClient http;
   http.setTimeout(5000);
 
-  String url = String("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=") + FIREBASE_WEB_API_KEY;
+  String url = String("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=") + FIREBASE_WEB_API_KEY;
   if (!http.begin(client, url)) return false;
   http.addHeader("Content-Type", "application/json");
 
-  JsonDocument req;
-  req["email"] = WOSHIELD_USER_EMAIL;
-  req["password"] = WOSHIELD_USER_PASSWORD;
-  req["returnSecureToken"] = true;
-  String body;
-  serializeJson(req, body);
-
-  int code = http.POST(body);
+  int code = http.POST("{\"returnSecureToken\":true}");
   String resp = http.getString();
   http.end();
 
@@ -531,11 +550,13 @@ bool signInFirebaseAuth() {
       refreshToken = doc["refreshToken"].as<String>();
       uid = doc["localId"].as<String>();
       lastTokenMs = millis();
-      Serial.println("[Auth] Firebase Auth OK, UID: " + uid);
+      nvs.putString("uid", uid);
+      nvs.putString("refreshTok", refreshToken);
+      Serial.println("[Auth] Anonymous Firebase UID ready (no email/password): " + uid);
       return true;
     }
   }
-  Serial.printf("[Auth] Sign-in failed HTTP %d: %s\n", code, resp.c_str());
+  Serial.printf("[Auth] Anonymous sign-in skipped (HTTP %d): enable Anonymous Sign-In for secured rules.\n", code);
   return false;
 }
 
@@ -561,6 +582,11 @@ bool refreshFirebaseToken() {
     if (deserializeJson(doc, resp) == DeserializationError::Ok) {
       idToken = doc["id_token"].as<String>();
       refreshToken = doc["refresh_token"].as<String>();
+      if (doc["user_id"].is<const char*>()) {
+        uid = doc["user_id"].as<String>();
+        nvs.putString("uid", uid);
+      }
+      nvs.putString("refreshTok", refreshToken);
       lastTokenMs = millis();
       return true;
     }
@@ -568,22 +594,58 @@ bool refreshFirebaseToken() {
   return false;
 }
 
-/**
- * Streams live sensor state (INMP441 mic, SW-420 vibration, Push Button, GPS)
- * to Firestore document: Users/{uid}/hardware/esp32_pendant
- */
+bool canWriteFirestore() {
+  return (idToken.length() > 0 && uid.length() > 0) || directNoAuthFallback;
+}
+
+void attachAuthHeader(HTTPClient& http) {
+  if (idToken.length() > 0) {
+    http.addHeader("Authorization", "Bearer " + idToken);
+  }
+}
+
+String activeOwnerId() {
+  return uid.length() > 0 ? uid : deviceId;
+}
+
+String docPrefixPath() {
+  return String("projects/") + FIREBASE_PROJECT_ID + "/databases/(default)/documents";
+}
+
+String getDeviceHardwareDocPath() {
+  if (uid.length() > 0 && !directNoAuthFallback) {
+    return String("Users/") + uid + "/hardware/esp32_pendant";
+  }
+  return String("hardwareDevices/") + deviceId;
+}
+
+String getDeviceEventDocPath(const String& eventId) {
+  if (uid.length() > 0 && !directNoAuthFallback) {
+    return String("Users/") + uid + "/hardwareEvents/" + eventId;
+  }
+  return String("hardwareDevices/") + deviceId + "/events/" + eventId;
+}
+
+String getUserAlertDocPath(const String& alertId) {
+  if (uid.length() > 0 && !directNoAuthFallback) {
+    return String("Users/") + uid + "/alerts/" + alertId;
+  }
+  return String("hardwareDevices/") + deviceId + "/alerts/" + alertId;
+}
+
 bool syncHardwareTelemetryToFirestore() {
-  if (idToken.length() == 0 || uid.length() == 0) return false;
+  if (!canWriteFirestore()) return false;
   drainGpsSerial();
 
   bool gpsFix = gps.location.isValid() && gps.location.age() < 60000;
   int sats = gps.satellites.isValid() ? gps.satellites.value() : 0;
   uint64_t epochMs = getEpochMillis();
+  String docRel = getDeviceHardwareDocPath();
 
   JsonDocument doc;
   JsonObject f = doc["fields"].to<JsonObject>();
-  f["ownerUid"]["stringValue"]           = uid;
-  f["deviceId"]["stringValue"]           = "ESP32_DEVKIT_V1";
+  f["ownerUid"]["stringValue"]           = activeOwnerId();
+  f["deviceId"]["stringValue"]           = deviceId;
   f["online"]["booleanValue"]            = true;
   f["micRms"]["doubleValue"]             = (double)currentMicRms;
   f["micPeakRms"]["doubleValue"]         = (double)intervalPeakMicRms;
@@ -612,12 +674,11 @@ bool syncHardwareTelemetryToFirestore() {
   client.setInsecure();
   HTTPClient http;
   http.setTimeout(4000);
-  String url = String("https://firestore.googleapis.com/v1/projects/") + FIREBASE_PROJECT_ID +
-               "/databases/(default)/documents/Users/" + uid + "/hardware/esp32_pendant";
+  String url = String("https://firestore.googleapis.com/v1/") + docPrefixPath() + "/" + docRel;
   if (!http.begin(client, url)) return false;
 
   http.addHeader("Content-Type", "application/json");
-  http.addHeader("Authorization", "Bearer " + idToken);
+  attachAuthHeader(http);
   int code = http.PATCH(body);
   String resp = (code < 200 || code >= 300) ? http.getString() : "";
   http.end();
@@ -625,7 +686,7 @@ bool syncHardwareTelemetryToFirestore() {
   if (code == 401 && refreshFirebaseToken()) {
     if (!http.begin(client, url)) return false;
     http.addHeader("Content-Type", "application/json");
-    http.addHeader("Authorization", "Bearer " + idToken);
+    attachAuthHeader(http);
     code = http.PATCH(body);
     resp = (code < 200 || code >= 300) ? http.getString() : "";
     http.end();
@@ -633,30 +694,29 @@ bool syncHardwareTelemetryToFirestore() {
 
   drainGpsSerial();
   if (code >= 200 && code < 300) {
-    Serial.printf("[Firestore] Hardware telemetry synced -> Users/%s/hardware/esp32_pendant (mic=%.1f, vib=%d, gps=%d)\n",
-                  uid.c_str(), intervalPeakMicRms, intervalVibPulses, gpsFix ? 1 : 0);
+    Serial.printf("[Firestore] Hardware synced -> %s (mic=%.1f, vib=%d, gps=%d)\n",
+                  docRel.c_str(), intervalPeakMicRms, intervalVibPulses, gpsFix ? 1 : 0);
     return true;
   }
-  Serial.printf("[Firestore] Telemetry PATCH failed HTTP %d: %s\n", code, resp.c_str());
+  Serial.printf("[Firestore] Telemetry PATCH failed HTTP %d (if 403, enable Anonymous Auth in Firebase Console): %s\n",
+                code, resp.c_str());
   return false;
 }
 
-/**
- * Logs discrete sensor/button events into Users/{uid}/hardwareEvents/{eventId}
- */
 bool logHardwareEventToFirestore(const String& eventType, const String& details) {
-  if (idToken.length() == 0 || uid.length() == 0) return false;
+  if (!canWriteFirestore()) return false;
   drainGpsSerial();
 
   uint64_t epochMs = getEpochMillis();
   String eventId = generateEventId(epochMs);
   bool gpsFix = gps.location.isValid() && gps.location.age() < 60000;
   int sats = gps.satellites.isValid() ? gps.satellites.value() : 0;
+  String docRel = getDeviceEventDocPath(eventId);
 
   JsonDocument doc;
   JsonObject f = doc["fields"].to<JsonObject>();
   f["eventId"]["stringValue"]            = eventId;
-  f["ownerUid"]["stringValue"]           = uid;
+  f["ownerUid"]["stringValue"]           = activeOwnerId();
   f["eventType"]["stringValue"]          = eventType;
   f["details"]["stringValue"]            = details;
   f["micRms"]["doubleValue"]             = (double)currentMicRms;
@@ -667,7 +727,7 @@ bool logHardwareEventToFirestore(const String& eventType, const String& details)
     f["latitude"]["doubleValue"]         = gps.location.lat();
     f["longitude"]["doubleValue"]        = gps.location.lng();
   }
-  f["sourceDevice"]["stringValue"]       = "ESP32_DEVKIT_V1";
+  f["sourceDevice"]["stringValue"]       = deviceId;
   f["timestamp"]["integerValue"]         = String((unsigned long long)epochMs);
 
   String body;
@@ -677,19 +737,18 @@ bool logHardwareEventToFirestore(const String& eventType, const String& details)
   client.setInsecure();
   HTTPClient http;
   http.setTimeout(4000);
-  String url = String("https://firestore.googleapis.com/v1/projects/") + FIREBASE_PROJECT_ID +
-               "/databases/(default)/documents/Users/" + uid + "/hardwareEvents/" + eventId;
+  String url = String("https://firestore.googleapis.com/v1/") + docPrefixPath() + "/" + docRel;
   if (!http.begin(client, url)) return false;
 
   http.addHeader("Content-Type", "application/json");
-  http.addHeader("Authorization", "Bearer " + idToken);
+  attachAuthHeader(http);
   int code = http.PATCH(body);
   String resp = (code < 200 || code >= 300) ? http.getString() : "";
   http.end();
 
   drainGpsSerial();
   if (code >= 200 && code < 300) {
-    Serial.println("[Firestore] Logged event " + eventType + " -> hardwareEvents/" + eventId);
+    Serial.println("[Firestore] Logged event " + eventType + " -> " + docRel);
     return true;
   }
   Serial.printf("[Firestore] Event PATCH failed HTTP %d: %s\n", code, resp.c_str());
@@ -698,12 +757,13 @@ bool logHardwareEventToFirestore(const String& eventType, const String& details)
 
 bool dispatchSosToFirestore(const String& alertId, const String& triggerSource, const String& reason,
                             uint64_t epochMs, bool gpsFix, double lat, double lng, double hdop, int sats) {
-  if (idToken.length() == 0 || uid.length() == 0) return false;
+  if (!canWriteFirestore()) return false;
 
   String tsStr = String((unsigned long long)epochMs);
-  String docPrefix = String("projects/") + FIREBASE_PROJECT_ID + "/databases/(default)/documents";
+  String docPrefix = docPrefixPath();
   String emergencyDocName = docPrefix + "/emergencyAlerts/" + alertId;
-  String userAlertDocName = docPrefix + "/Users/" + uid + "/alerts/" + alertId;
+  String userAlertDocName = docPrefix + "/" + getUserAlertDocPath(alertId);
+  String owner = activeOwnerId();
   String mapUrl = gpsFix
       ? ("https://www.google.com/maps/search/?api=1&query=" + String(lat, 6) + "," + String(lng, 6))
       : "";
@@ -711,12 +771,12 @@ bool dispatchSosToFirestore(const String& alertId, const String& triggerSource, 
   JsonDocument payload;
   JsonArray writes = payload["writes"].to<JsonArray>();
 
-  // 1) emergencyAlerts/{alertId} (triggers Cloud Function fanoutSosToFamilyCircle)
+  // 1) emergencyAlerts/{alertId}
   JsonObject d1 = writes.add<JsonObject>()["update"].to<JsonObject>();
   d1["name"] = emergencyDocName;
   JsonObject f1 = d1["fields"].to<JsonObject>();
   f1["alertId"]["stringValue"]           = alertId;
-  f1["ownerUid"]["stringValue"]          = uid;
+  f1["ownerUid"]["stringValue"]          = owner;
   f1["triggerSource"]["stringValue"]     = triggerSource;
   f1["reason"]["stringValue"]            = reason;
   f1["timestamp"]["integerValue"]        = tsStr;
@@ -731,17 +791,17 @@ bool dispatchSosToFirestore(const String& alertId, const String& triggerSource, 
   f1["vibrationPulses"]["integerValue"]  = String(vibWindowPulses);
   f1["status"]["stringValue"]            = "ACTIVE";
   f1["dispatchStatus"]["stringValue"]    = "SYNCED_CLOUD";
-  f1["sourceDevice"]["stringValue"]      = "ESP32_DEVKIT_V1";
+  f1["sourceDevice"]["stringValue"]      = deviceId;
   f1["gpsFix"]["booleanValue"]           = gpsFix;
   f1["satellites"]["integerValue"]       = String(sats);
 
-  // 2) Users/{uid}/alerts/{alertId} (displayed in Android SOSLogActivity & FamilyDashboard)
+  // 2) Users/{uid}/alerts/{alertId} (or hardwareDevices/{deviceId}/alerts/{alertId})
   JsonObject d2 = writes.add<JsonObject>()["update"].to<JsonObject>();
   d2["name"] = userAlertDocName;
   JsonObject f2 = d2["fields"].to<JsonObject>();
   f2["id"]["stringValue"]                = alertId;
   f2["alertId"]["stringValue"]           = alertId;
-  f2["userId"]["stringValue"]            = uid;
+  f2["userId"]["stringValue"]            = owner;
   f2["timestamp"]["stringValue"]         = tsStr;
   f2["timestampEpoch"]["integerValue"]   = tsStr;
   f2["status"]["stringValue"]            = "ACTIVE";
@@ -763,7 +823,7 @@ bool dispatchSosToFirestore(const String& alertId, const String& triggerSource, 
   if (!http.begin(client, url)) return false;
 
   http.addHeader("Content-Type", "application/json");
-  http.addHeader("Authorization", "Bearer " + idToken);
+  attachAuthHeader(http);
   int code = http.POST(jsonBody);
   String resp = http.getString();
   http.end();
@@ -771,7 +831,7 @@ bool dispatchSosToFirestore(const String& alertId, const String& triggerSource, 
   if (code == 401 && refreshFirebaseToken()) {
     if (!http.begin(client, url)) return false;
     http.addHeader("Content-Type", "application/json");
-    http.addHeader("Authorization", "Bearer " + idToken);
+    attachAuthHeader(http);
     code = http.POST(jsonBody);
     resp = http.getString();
     http.end();
@@ -787,7 +847,7 @@ bool dispatchSosToFirestore(const String& alertId, const String& triggerSource, 
 }
 
 bool resolveAlertInFirestore(const String& alertId, uint64_t epochMs) {
-  if (idToken.length() == 0 || uid.length() == 0) return false;
+  if (!canWriteFirestore()) return false;
 
   JsonDocument doc;
   JsonObject fields = doc["fields"].to<JsonObject>();
@@ -800,12 +860,12 @@ bool resolveAlertInFirestore(const String& alertId, uint64_t epochMs) {
   client.setInsecure();
   HTTPClient http;
   http.setTimeout(4000);
-  String url = String("https://firestore.googleapis.com/v1/projects/") + FIREBASE_PROJECT_ID +
-               "/databases/(default)/documents/Users/" + uid + "/alerts/" + alertId +
+  String url = String("https://firestore.googleapis.com/v1/") + docPrefixPath() + "/" +
+               getUserAlertDocPath(alertId) +
                "?updateMask.fieldPaths=status&updateMask.fieldPaths=resolvedAt";
   if (!http.begin(client, url)) return false;
   http.addHeader("Content-Type", "application/json");
-  http.addHeader("Authorization", "Bearer " + idToken);
+  attachAuthHeader(http);
   int code = http.PATCH(body);
   http.end();
   drainGpsSerial();
@@ -813,15 +873,16 @@ bool resolveAlertInFirestore(const String& alertId, uint64_t epochMs) {
 }
 
 bool updateLiveLocationInFirestore(double lat, double lng, double accuracyMeters, uint64_t epochMs) {
+  String owner = activeOwnerId();
   JsonDocument doc;
   JsonObject fields = doc["fields"].to<JsonObject>();
-  fields["ownerUid"]["stringValue"]       = uid;
+  fields["ownerUid"]["stringValue"]       = owner;
   fields["latitude"]["doubleValue"]       = lat;
   fields["longitude"]["doubleValue"]      = lng;
   fields["accuracyMeters"]["doubleValue"] = accuracyMeters;
   fields["updatedAt"]["integerValue"]     = String((unsigned long long)epochMs);
   fields["sharingActive"]["booleanValue"] = true;
-  fields["sourceDevice"]["stringValue"]   = "ESP32_DEVKIT_V1";
+  fields["sourceDevice"]["stringValue"]   = deviceId;
 
   String body;
   serializeJson(doc, body);
@@ -830,11 +891,10 @@ bool updateLiveLocationInFirestore(double lat, double lng, double accuracyMeters
   client.setInsecure();
   HTTPClient http;
   http.setTimeout(4000);
-  String url = String("https://firestore.googleapis.com/v1/projects/") + FIREBASE_PROJECT_ID +
-               "/databases/(default)/documents/LiveLocations/" + uid;
+  String url = String("https://firestore.googleapis.com/v1/") + docPrefixPath() + "/LiveLocations/" + owner;
   if (!http.begin(client, url)) return false;
   http.addHeader("Content-Type", "application/json");
-  http.addHeader("Authorization", "Bearer " + idToken);
+  attachAuthHeader(http);
   int code = http.PATCH(body);
   http.end();
   drainGpsSerial();
@@ -891,6 +951,13 @@ uint64_t getEpochMillis() {
     return ((uint64_t)nowSec) * 1000ULL + (millis() % 1000ULL);
   }
   return (uint64_t)millis();
+}
+
+String generateDeviceId() {
+  uint64_t mac = ESP.getEfuseMac();
+  char buf[24];
+  snprintf(buf, sizeof(buf), "esp_%06llX", (unsigned long long)(mac & 0xFFFFFFULL));
+  return String(buf);
 }
 
 String generateAlertId(uint64_t epochMs) {

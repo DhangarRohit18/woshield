@@ -45,7 +45,7 @@ Before shipping a production release APK from `integration/woshield-unified`:
 1. **Deploy Firebase Security Rules & Cloud Functions**:
    - Deploy `firestore.rules`, `firestore.indexes.json`, `storage.rules`, and `functions/index.js` (`fanoutSosToFamilyCircle`, `escalateOverdueCheckIns`, `setAdminRole`, `safetyCompanionProxy`) to Firebase project `woshield-48a63`.
    - Provision initial admin custom claims via Firebase Admin SDK (`{ admin: true }`) rather than editing user role fields directly.
-   - Keep `hardware/woshield_pendant/secrets.h` (ESP32 Wi-Fi + user credentials) uncommitted (enforced by `.gitignore`) and configure Firebase ESP32 Root CA verification in hardened production firmware builds.
+   - Keep `hardware/woshield_pendant/secrets.h` (ESP32 Wi-Fi credentials; no email/password stored) uncommitted (enforced by `.gitignore`) and configure Firebase ESP32 Root CA verification in hardened production firmware builds.
 2. **Configure Uncommitted Credentials in `local.properties` / Cloud Secrets**:
    - Set restricted `MAPS_API_KEY` (bound to package `com.example.woshield` and release certificate SHA-1/SHA-256).
    - Set `AI_PROXY_BASE_URL` on the client and configure `GROQ_API_KEY` as a Firebase Cloud Functions secret for `safetyCompanionProxy` rather than embedding LLM keys inside `BuildConfig`.
