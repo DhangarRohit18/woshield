@@ -69,14 +69,30 @@ Firmware & wiring guide for **ESP32 DevKit V1 (30-pin or 38-pin ESP-WROOM-32)** 
 
 ---
 
-## 3. Trigger Behavior & Calibration
+## 3. Cloud Firestore Data Destinations (`woshield-bc86f`)
+Every sensor reading and trigger flows directly into **Cloud Firestore**:
+1. **`Users/{uid}/hardware/esp32_pendant`** *(updated every 5 s + on sensor/button events)*:
+   - Live `micRms`, `micPeakRms`, `micDistress` (`INMP441`)
+   - Live `vibrationPulses`, `vibrationDetected` (`SW-420` hardware interrupt counter)
+   - Live `buttonState`, `lastButtonAction` (`Push Button`)
+   - Live `gpsFix`, `satellites`, `locationStatus`, and `latitude`/`longitude`/`accuracyMeters` when locked (`GPS`)
+   - Device `online`, `wifiRssi`, `preAlertActive`, `sosActive`, `updatedAt`
+2. **`Users/{uid}/hardwareEvents/{eventId}`**:
+   - Discrete event trail: `BOOT_ONLINE`, `MIC_PEAK`, `VIBRATION_SPIKE`, `BUTTON_SHORT_TAP_SAFE`, `GPS_FIX_ACQUIRED`, `PRE_ALERT_*`, `PRE_ALERT_CANCELLED`, `SOS_DISPATCHED`.
+3. **`LiveLocations/{uid}`**:
+   - Updated every 15 s whenever GPS has a valid satellite fix (`latitude`, `longitude`, `accuracyMeters`, `updatedAt`).
+4. **`emergencyAlerts/{alertId}` & `Users/{uid}/alerts/{alertId}`**:
+   - Atomically committed via Firestore REST `:commit` on SOS (immediately triggering Cloud Function `fanoutSosToFamilyCircle` + appearing in Android `SOSLogActivity`).
+
+### Trigger Behavior & Calibration
 - **Hold Push Button (`>= 2 s`)**: Immediately dispatches `HARDWARE_BUTTON_SOS` to Cloud Firestore (`emergencyAlerts/{alertId}` and `Users/{uid}/alerts/{alertId}`). Never delayed waiting for GPS.
 - **Short Tap (`< 0.8 s`)**:
   - During the **5-second fast-blinking pre-alert**: cancels false alarms immediately (e.g., accidental drop).
   - After an SOS was dispatched: updates that alert in `Users/{uid}/alerts/{alertId}` to `status: "RESOLVED"`.
 - **INMP441 + SW-420 Auto Detection**:
-  - Sustained high volume (`MIC_RMS_THRESHOLD = 3200.0` across 4 DMA frames) or severe vibration bursts (`VIB_PULSES_THRESHOLD = 14` edges in 2 s) enters a 5-second cancellable pre-alert before auto-dispatching.
-  - Open Serial Monitor at **`115200` baud** to view live `[Telemetry] MicRMS=... VibPulses=... GPS_Fix=...` every 2 seconds and adjust the SW-420 blue potentiometer or `MIC_RMS_THRESHOLD`.
+  - Moderate audio (`MIC_SPIKE_LOG_RMS = 1200`) or vibration (`VIB_SPIKE_LOG_PULSES = 3`) is logged immediately into `Users/{uid}/hardwareEvents` + `Users/{uid}/hardware/esp32_pendant`.
+  - Sustained high volume (`MIC_RMS_THRESHOLD = 3200.0` across 4 DMA frames) or severe vibration bursts (`VIB_PULSES_THRESHOLD = 14` edges in 2 s) enters a 5-second cancellable pre-alert before auto-dispatching SOS.
+  - Open Serial Monitor at **`115200` baud** to view live `[Telemetry] MicRMS=... Peak=... VibWin=... GPS_Fix=...` and `[Firestore] Hardware telemetry synced` confirmations.
 
 ---
 

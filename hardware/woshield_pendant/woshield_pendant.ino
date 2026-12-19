@@ -6,11 +6,18 @@
  * Connected Peripherals:
  *   1) INMP441 I2S MEMS Microphone   (3.3V, WS=GPIO25, SCK=GPIO26, SD=GPIO33, L/R=GND)
  *   2) UART GPS Module (NEO-6M/L76K) (RX2=GPIO16 <- GPS TX, TX2=GPIO17 -> GPS RX, 9600 bps)
- *   3) SW-420 Vibration Sensor       (3.3V, DO=GPIO27)
+ *   3) SW-420 Vibration Sensor       (3.3V, DO=GPIO27 with hardware RISING interrupt)
  *   4) Tactile Push Button (1x)      (GPIO32 -> Button -> GND, internal INPUT_PULLUP)
  *      - Hold >= 2s  : Immediate Manual SOS dispatch to Cloud Firestore (no delay)
  *      - Short Tap   : Mark active alert RESOLVED / Cancel 5s sensor pre-alert countdown
  *   5) Onboard Status LED            (GPIO2)
+ *
+ * Cloud Firestore Paths Written Automatically:
+ *   - Users/{uid}/hardware/esp32_pendant      : Live mic RMS, vibration pulses, button state, GPS fix & coords (every 5s + state change)
+ *   - Users/{uid}/hardwareEvents/{eventId}    : Timestamped log for boot, mic peaks, vibration spikes, button taps, GPS fix & SOS
+ *   - LiveLocations/{uid}                     : Real-time GPS coordinates whenever a valid satellite fix is active
+ *   - emergencyAlerts/{alertId}               : Canonical SOS alert triggering Cloud Function fanoutSosToFamilyCircle + FCM push
+ *   - Users/{uid}/alerts/{alertId}            : Personal SOS feed visible inside Android SOSLogActivity & FamilyDashboard
  *
  * Required Arduino IDE Libraries:
  *   - ArduinoJson (>= 7.0) by Benoit Blanchon
@@ -46,17 +53,21 @@ static const unsigned long BUTTON_SOS_HOLD_MS     = 2000;        // Hold >= 2s t
 static const unsigned long BUTTON_DEBOUNCE_MS     = 50;          // Switch bounce filter
 static const unsigned long SENSOR_PREALERT_MS     = 5000;        // 5s cancel window before auto-SOS fires
 static const unsigned long SENSOR_COOLDOWN_MS     = 30000;       // 30s cooldown between auto sensor triggers
+static const unsigned long TELEMETRY_SYNC_MS      = 5000;        // Stream live sensor data to Firestore every 5s
+static const unsigned long EVENT_LOG_DEBOUNCE_MS  = 3000;        // Min gap between repeated sensor spike logs
+static const unsigned long LOCATION_HEARTBEAT_MS  = 15000;       // Update LiveLocations every 15s when GPS fixed
 static const unsigned long TOKEN_REFRESH_MS       = 45UL * 60UL * 1000UL;
-static const unsigned long LOCATION_HEARTBEAT_MS  = 30UL * 1000UL;
 static const unsigned long GPS_BAUD               = 9600;
 
-// INMP441 Acoustic Scream / High-Sound Threshold (calibrate via Serial "[MIC] RMS=..." output)
-static const float         MIC_RMS_THRESHOLD      = 3200.0f;     // Loud clap/scream exceeds ~3000 RMS
-static const int           MIC_SUSTAINED_HITS_REQ = 4;           // Require 4 loud buffers (~0.6s sustained)
+// INMP441 Acoustic Thresholds (calibrate via Serial "[Telemetry] MicRMS=..." output)
+static const float         MIC_SPIKE_LOG_RMS      = 1200.0f;     // Lower threshold: logs speech/clap activity to Firestore
+static const float         MIC_RMS_THRESHOLD      = 3200.0f;     // Distress threshold: loud clap/scream exceeds ~3200 RMS
+static const int           MIC_SUSTAINED_HITS_REQ = 4;           // Require 4 sustained loud DMA buffers
 
-// SW-420 Vibration / Struggle Threshold (count rising pulses in rolling 2s window)
+// SW-420 Vibration / Struggle Thresholds (ISR counts every rising edge!)
 static const unsigned long VIB_WINDOW_MS          = 2000;
-static const int           VIB_PULSES_THRESHOLD   = 14;          // Heavy shake/struggle bursts
+static const int           VIB_SPIKE_LOG_PULSES   = 3;           // Lower threshold: logs vibration activity to Firestore
+static const int           VIB_PULSES_THRESHOLD   = 14;          // Severe shake/impact triggers SOS pre-alert
 
 static const char*         NTP_SERVER_1           = "pool.ntp.org";
 static const char*         NTP_SERVER_2           = "time.nist.gov";
@@ -70,14 +81,20 @@ String idToken = "";
 String refreshToken = "";
 String uid = "";
 String lastActiveAlertId = "";
+String lastButtonAction = "NONE";
 
 unsigned long lastTokenMs = 0;
+unsigned long lastTelemetrySyncMs = 0;
 unsigned long lastLocationPushMs = 0;
 unsigned long lastAutoSensorTriggerMs = 0;
 unsigned long lastLedToggleMs = 0;
 unsigned long lastTelemetryPrintMs = 0;
+unsigned long lastVibLogMs = 0;
+unsigned long lastMicLogMs = 0;
 bool ledState = false;
 bool ntpSynced = false;
+bool bootLogged = false;
+bool gpsFirstFixLogged = false;
 
 // Push Button State Machine (Hold = SOS, Short Tap = Cancel/Safe)
 bool lastRawButton = HIGH;
@@ -92,16 +109,29 @@ unsigned long preAlertStartMs = 0;
 String pendingAutoTriggerSource = "";
 String pendingAutoReason = "";
 
-// INMP441 Window State
+// INMP441 State
+float currentMicRms = 0.0f;
+float intervalPeakMicRms = 0.0f;
 int micHighHits = 0;
 
-// SW-420 Vibration Window State
-bool lastVibHigh = false;
+// SW-420 ISR Counter
+volatile uint32_t isrVibPulses = 0;
+volatile unsigned long isrLastEdgeUs = 0;
 unsigned long vibWindowStartMs = 0;
-int vibPulseCount = 0;
+int vibWindowPulses = 0;
+int intervalVibPulses = 0;
 
-// ================= FUNCTION DECLARATIONS =================
+// ================= ISR & DECLARATIONS =================
+void IRAM_ATTR onVibrationPulseISR() {
+  unsigned long nowUs = micros();
+  if (nowUs - isrLastEdgeUs > 3000UL) { // 3ms hardware switch debounce inside ISR
+    isrVibPulses++;
+    isrLastEdgeUs = nowUs;
+  }
+}
+
 void setupI2SMic();
+void drainGpsSerial();
 float readMicAcRms();
 void checkVibrationAndMicSensors();
 void handlePushButton();
@@ -110,6 +140,8 @@ void cancelOrMarkSafe();
 void connectWiFiAndSyncTime();
 bool signInFirebaseAuth();
 bool refreshFirebaseToken();
+bool syncHardwareTelemetryToFirestore();
+bool logHardwareEventToFirestore(const String& eventType, const String& details);
 bool dispatchSosToFirestore(const String& alertId, const String& triggerSource, const String& reason,
                             uint64_t epochMs, bool gpsFix, double lat, double lng, double hdop, int sats);
 bool resolveAlertInFirestore(const String& alertId, uint64_t epochMs);
@@ -120,66 +152,61 @@ void flushPendingOfflineSos();
 void blinkLed(int count, int onMs, int offMs);
 uint64_t getEpochMillis();
 String generateAlertId(uint64_t epochMs);
+String generateEventId(uint64_t epochMs);
 
 void setup() {
   Serial.begin(115200);
   delay(300);
-  Serial.println("\n[WoShield] Booting ESP32 DevKit Companion (Cloud Firestore)...");
+  Serial.println("\n[WoShield] Booting ESP32 DevKit Companion (Cloud Firestore Live Stream)...");
 
   pinMode(PIN_SOS_BUTTON, INPUT_PULLUP);
   pinMode(PIN_VIBRATION_DO, INPUT);
+  attachInterrupt(digitalPinToInterrupt(PIN_VIBRATION_DO), onVibrationPulseISR, RISING);
   pinMode(PIN_STATUS_LED, OUTPUT);
   digitalWrite(PIN_STATUS_LED, LOW);
 
   nvs.begin("woshield", false);
-
-  // Restore last active alert ID if rebooted during alert
   lastActiveAlertId = nvs.getString("lastAlert", "");
 
-  // UART2 for GPS module
+  gpsSerial.setRxBufferSize(1024);
   gpsSerial.begin(GPS_BAUD, SERIAL_8N1, PIN_GPS_RX2, PIN_GPS_TX2);
-
-  // I2S0 for INMP441 MEMS microphone
   setupI2SMic();
 
   blinkLed(2, 100, 100);
   connectWiFiAndSyncTime();
-  if (WiFi.status() == WL_CONNECTED) {
-    if (signInFirebaseAuth()) {
-      flushPendingOfflineSos();
+  if (WiFi.status() == WL_CONNECTED && signInFirebaseAuth()) {
+    flushPendingOfflineSos();
+    if (!bootLogged) {
+      bootLogged = logHardwareEventToFirestore("BOOT_ONLINE", "ESP32 hardware initialized and connected to Firestore.");
     }
+    syncHardwareTelemetryToFirestore();
   }
 }
 
 void loop() {
-  // 1. Always keep feeding NMEA bytes from GPS
-  while (gpsSerial.available() > 0) {
-    gps.encode(gpsSerial.read());
-  }
+  drainGpsSerial();
 
-  // 2. Maintain Wi-Fi and Firebase Auth ID token
   if (WiFi.status() != WL_CONNECTED) {
     connectWiFiAndSyncTime();
   } else if (uid.length() == 0) {
-    signInFirebaseAuth();
+    if (signInFirebaseAuth() && !bootLogged) {
+      bootLogged = logHardwareEventToFirestore("BOOT_ONLINE", "ESP32 connected to Firestore.");
+      syncHardwareTelemetryToFirestore();
+    }
   } else if (millis() - lastTokenMs > TOKEN_REFRESH_MS) {
     if (!refreshFirebaseToken()) {
       signInFirebaseAuth();
     }
   }
 
-  // 3. Flush queued NVS SOS alerts when connectivity returns
   if (WiFi.status() == WL_CONNECTED && idToken.length() > 0 && nvs.getBool("pendingSos", false)) {
     flushPendingOfflineSos();
   }
 
-  // 4. Push Button Handler (Hold >= 2s -> Immediate SOS; Short tap -> Safe/Cancel)
   handlePushButton();
-
-  // 5. Check INMP441 I2S Mic + SW-420 Vibration Sensor
   checkVibrationAndMicSensors();
 
-  // 6. Manage 5-second Pre-Alert countdown (gives user a window to tap Cancel on accidental drop)
+  // Manage 5-second Pre-Alert countdown (gives user a window to tap Cancel on accidental drop)
   if (preAlertActive) {
     if (millis() - lastLedToggleMs >= 120) {
       lastLedToggleMs = millis();
@@ -193,13 +220,35 @@ void loop() {
     }
   }
 
-  // 7. Periodic LiveLocations heartbeat (only when a valid GPS fix exists)
-  if (WiFi.status() == WL_CONNECTED && idToken.length() > 0 &&
-      gps.location.isValid() && gps.location.age() < 15000 &&
-      (millis() - lastLocationPushMs > LOCATION_HEARTBEAT_MS)) {
-    lastLocationPushMs = millis();
-    double accuracyM = gps.hdop.isValid() ? (gps.hdop.hdop() * 5.0) : 25.0;
-    updateLiveLocationInFirestore(gps.location.lat(), gps.location.lng(), accuracyM, getEpochMillis());
+  // Push live GPS fix event & LiveLocations/{uid} when outdoor GPS is locked
+  bool hasFix = gps.location.isValid() && gps.location.age() < 15000;
+  if (WiFi.status() == WL_CONNECTED && idToken.length() > 0 && hasFix) {
+    if (!gpsFirstFixLogged) {
+      gpsFirstFixLogged = true;
+      logHardwareEventToFirestore("GPS_FIX_ACQUIRED", "Satellite coordinates locked by GPS module.");
+    }
+    if (millis() - lastLocationPushMs >= LOCATION_HEARTBEAT_MS) {
+      lastLocationPushMs = millis();
+      double accuracyM = gps.hdop.isValid() ? (gps.hdop.hdop() * 5.0) : 25.0;
+      updateLiveLocationInFirestore(gps.location.lat(), gps.location.lng(), accuracyM, getEpochMillis());
+    }
+  }
+
+  // Stream ALL live sensor readings to Users/{uid}/hardware/esp32_pendant every 5s
+  // Skip blocking network push while user is actively holding down the SOS button
+  if (!stableButtonDown && WiFi.status() == WL_CONNECTED && idToken.length() > 0 &&
+      (millis() - lastTelemetrySyncMs >= TELEMETRY_SYNC_MS)) {
+    lastTelemetrySyncMs = millis();
+    if (syncHardwareTelemetryToFirestore()) {
+      intervalPeakMicRms = currentMicRms;
+      intervalVibPulses = 0;
+    }
+  }
+}
+
+void drainGpsSerial() {
+  while (gpsSerial.available() > 0) {
+    gps.encode(gpsSerial.read());
   }
 }
 
@@ -214,22 +263,20 @@ void handlePushButton() {
     bool isDown = (raw == LOW);
 
     if (isDown && !stableButtonDown) {
-      // Button pressed
       stableButtonDown = true;
       buttonPressStartMs = millis();
       manualHoldTriggered = false;
     } else if (isDown && stableButtonDown && !manualHoldTriggered) {
-      // Held >= 2s -> immediate SOS (never blocked or cancelled by pre-alert)
       if ((millis() - buttonPressStartMs) >= BUTTON_SOS_HOLD_MS) {
         manualHoldTriggered = true;
         preAlertActive = false;
-        triggerImmediateSos("HARDWARE_BUTTON_SOS",
-                            "ESP32 safety button held for 2s.");
+        lastButtonAction = "SOS_HOLD_2S";
+        triggerImmediateSos("HARDWARE_BUTTON_SOS", "ESP32 safety button held for 2s.");
       }
     } else if (!isDown && stableButtonDown) {
-      // Released before 2s hold -> treat as Safe / Cancel short tap
       stableButtonDown = false;
       if (!manualHoldTriggered) {
+        lastButtonAction = "SAFE_SHORT_TAP";
         cancelOrMarkSafe();
       }
     }
@@ -237,43 +284,67 @@ void handlePushButton() {
 }
 
 void checkVibrationAndMicSensors() {
-  // Sample SW-420 digital pulse edges
-  bool vibHigh = (digitalRead(PIN_VIBRATION_DO) == HIGH);
-  if (vibHigh && !lastVibHigh) {
+  // Snapshot & clear ISR pulse count atomically
+  noInterrupts();
+  uint32_t newPulses = isrVibPulses;
+  isrVibPulses = 0;
+  interrupts();
+
+  if (newPulses > 0) {
+    intervalVibPulses += (int)newPulses;
     if (vibWindowStartMs == 0 || (millis() - vibWindowStartMs) > VIB_WINDOW_MS) {
       vibWindowStartMs = millis();
-      vibPulseCount = 1;
+      vibWindowPulses = (int)newPulses;
     } else {
-      vibPulseCount++;
+      vibWindowPulses += (int)newPulses;
     }
+  } else if (vibWindowStartMs != 0 && (millis() - vibWindowStartMs) > VIB_WINDOW_MS) {
+    vibWindowPulses = 0;
   }
-  lastVibHigh = vibHigh;
 
-  // Read INMP441 I2S buffer & calculate DC-removed AC RMS
-  float rms = readMicAcRms();
-  if (rms >= MIC_RMS_THRESHOLD) {
+  // Read INMP441 I2S buffer & update live/peak RMS
+  currentMicRms = readMicAcRms();
+  if (currentMicRms > intervalPeakMicRms) {
+    intervalPeakMicRms = currentMicRms;
+  }
+  if (currentMicRms >= MIC_RMS_THRESHOLD) {
     micHighHits++;
   } else if (micHighHits > 0) {
     micHighHits--;
   }
 
-  // Serial telemetry every 2s for easy threshold & trimpot tuning
+  // Print serial monitor telemetry every 2s
   if (millis() - lastTelemetryPrintMs >= 2000) {
     lastTelemetryPrintMs = millis();
-    Serial.printf("[Telemetry] MicRMS=%.1f VibPulses=%d GPS_Fix=%d Sats=%lu\n",
-                  rms,
-                  vibPulseCount,
+    Serial.printf("[Telemetry] MicRMS=%.1f Peak=%.1f VibWin=%d GPS_Fix=%d Sats=%lu\n",
+                  currentMicRms,
+                  intervalPeakMicRms,
+                  vibWindowPulses,
                   (gps.location.isValid() && gps.location.age() < 60000) ? 1 : 0,
                   gps.satellites.isValid() ? gps.satellites.value() : 0);
   }
 
-  // Do not stack triggers while pre-alert is active or during 30s cooldown
+  // Log moderate vibration / mic events into Firestore hardwareEvents even below SOS level
+  if (WiFi.status() == WL_CONNECTED && idToken.length() > 0 && !stableButtonDown) {
+    if (vibWindowPulses >= VIB_SPIKE_LOG_PULSES && (millis() - lastVibLogMs >= EVENT_LOG_DEBOUNCE_MS)) {
+      lastVibLogMs = millis();
+      logHardwareEventToFirestore("VIBRATION_SPIKE", "SW-420 vibration pulses detected: " + String(vibWindowPulses));
+      syncHardwareTelemetryToFirestore();
+    }
+    if (currentMicRms >= MIC_SPIKE_LOG_RMS && (millis() - lastMicLogMs >= EVENT_LOG_DEBOUNCE_MS)) {
+      lastMicLogMs = millis();
+      logHardwareEventToFirestore("MIC_PEAK", "INMP441 loud sound RMS: " + String(currentMicRms, 1));
+      syncHardwareTelemetryToFirestore();
+    }
+  }
+
+  // SOS auto pre-alert threshold check
   if (preAlertActive || (millis() - lastAutoSensorTriggerMs < SENSOR_COOLDOWN_MS && lastAutoSensorTriggerMs != 0)) {
     return;
   }
 
   bool micTriggered = (micHighHits >= MIC_SUSTAINED_HITS_REQ);
-  bool vibTriggered = (vibPulseCount >= VIB_PULSES_THRESHOLD);
+  bool vibTriggered = (vibWindowPulses >= VIB_PULSES_THRESHOLD);
 
   if (micTriggered || vibTriggered) {
     preAlertActive = true;
@@ -281,15 +352,19 @@ void checkVibrationAndMicSensors() {
     if (micTriggered && vibTriggered) {
       pendingAutoTriggerSource = "HARDWARE_AUDIO_VIBRATION_SOS";
       pendingAutoReason = "ESP32 detected sustained loud audio + heavy impact vibration.";
+      logHardwareEventToFirestore("PRE_ALERT_COMBINED", pendingAutoReason);
     } else if (micTriggered) {
       pendingAutoTriggerSource = "HARDWARE_AUDIO_DISTRESS";
       pendingAutoReason = "ESP32 INMP441 mic detected sustained high-volume distress sound.";
+      logHardwareEventToFirestore("PRE_ALERT_AUDIO", pendingAutoReason);
     } else {
       pendingAutoTriggerSource = "HARDWARE_IMPACT_DETECTED";
       pendingAutoReason = "ESP32 SW-420 sensor detected severe repeated impact/shake.";
+      logHardwareEventToFirestore("PRE_ALERT_VIBRATION", pendingAutoReason);
     }
     micHighHits = 0;
-    vibPulseCount = 0;
+    vibWindowPulses = 0;
+    syncHardwareTelemetryToFirestore();
     Serial.println("[WoShield] Pre-alert triggered! Tap button within 5s to cancel false alarm...");
   }
 }
@@ -315,6 +390,8 @@ void triggerImmediateSos(const String& triggerSource, const String& reason) {
     if (!dispatchSosToFirestore(alertId, triggerSource, reason, epochMs, gpsFix, lat, lng, hdop, sats)) {
       queuePendingSosNvs(alertId, triggerSource, reason, epochMs, gpsFix, lat, lng);
     } else {
+      logHardwareEventToFirestore("SOS_DISPATCHED", triggerSource + " -> " + alertId);
+      syncHardwareTelemetryToFirestore();
       blinkLed(3, 120, 80);
     }
   } else {
@@ -328,24 +405,28 @@ void cancelOrMarkSafe() {
   if (preAlertActive) {
     preAlertActive = false;
     micHighHits = 0;
-    vibPulseCount = 0;
+    vibWindowPulses = 0;
     digitalWrite(PIN_STATUS_LED, LOW);
     Serial.println("[WoShield] Pre-alert CANCELLED by short button tap (User Safe).");
+    logHardwareEventToFirestore("PRE_ALERT_CANCELLED", "User cancelled sensor pre-alert via push button.");
+    syncHardwareTelemetryToFirestore();
     blinkLed(1, 250, 50);
     return;
   }
 
+  logHardwareEventToFirestore("BUTTON_SHORT_TAP_SAFE", "User pressed button short tap (Safe / Check-In).");
   if (lastActiveAlertId.length() > 0 && WiFi.status() == WL_CONNECTED && idToken.length() > 0) {
     Serial.println("[WoShield] Marking last active SOS as RESOLVED via short tap: " + lastActiveAlertId);
     if (resolveAlertInFirestore(lastActiveAlertId, getEpochMillis())) {
       lastActiveAlertId = "";
       nvs.putString("lastAlert", "");
+      syncHardwareTelemetryToFirestore();
       blinkLed(4, 70, 70);
+      return;
     }
-  } else {
-    Serial.println("[WoShield] Short tap registered (Safe status OK).");
-    blinkLed(1, 120, 50);
   }
+  syncHardwareTelemetryToFirestore();
+  blinkLed(1, 120, 50);
 }
 
 void setupI2SMic() {
@@ -426,6 +507,7 @@ bool signInFirebaseAuth() {
   WiFiClientSecure client;
   client.setInsecure(); // Pin Google Trust Services Root CA for production hardware
   HTTPClient http;
+  http.setTimeout(5000);
 
   String url = String("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=") + FIREBASE_WEB_API_KEY;
   if (!http.begin(client, url)) return false;
@@ -463,6 +545,7 @@ bool refreshFirebaseToken() {
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
+  http.setTimeout(5000);
 
   String url = String("https://securetoken.googleapis.com/v1/token?key=") + FIREBASE_WEB_API_KEY;
   if (!http.begin(client, url)) return false;
@@ -482,6 +565,134 @@ bool refreshFirebaseToken() {
       return true;
     }
   }
+  return false;
+}
+
+/**
+ * Streams live sensor state (INMP441 mic, SW-420 vibration, Push Button, GPS)
+ * to Firestore document: Users/{uid}/hardware/esp32_pendant
+ */
+bool syncHardwareTelemetryToFirestore() {
+  if (idToken.length() == 0 || uid.length() == 0) return false;
+  drainGpsSerial();
+
+  bool gpsFix = gps.location.isValid() && gps.location.age() < 60000;
+  int sats = gps.satellites.isValid() ? gps.satellites.value() : 0;
+  uint64_t epochMs = getEpochMillis();
+
+  JsonDocument doc;
+  JsonObject f = doc["fields"].to<JsonObject>();
+  f["ownerUid"]["stringValue"]           = uid;
+  f["deviceId"]["stringValue"]           = "ESP32_DEVKIT_V1";
+  f["online"]["booleanValue"]            = true;
+  f["micRms"]["doubleValue"]             = (double)currentMicRms;
+  f["micPeakRms"]["doubleValue"]         = (double)intervalPeakMicRms;
+  f["micDistress"]["booleanValue"]       = (intervalPeakMicRms >= MIC_RMS_THRESHOLD);
+  f["vibrationPulses"]["integerValue"]   = String(intervalVibPulses);
+  f["vibrationDetected"]["booleanValue"] = (intervalVibPulses > 0);
+  f["buttonState"]["stringValue"]        = stableButtonDown ? "PRESSED" : "RELEASED";
+  f["lastButtonAction"]["stringValue"]   = lastButtonAction;
+  f["gpsFix"]["booleanValue"]            = gpsFix;
+  f["satellites"]["integerValue"]        = String(sats);
+  f["locationStatus"]["stringValue"]     = gpsFix ? "GPS_LOCKED" : "NO_FIX_SEARCHING";
+  if (gpsFix) {
+    f["latitude"]["doubleValue"]         = gps.location.lat();
+    f["longitude"]["doubleValue"]        = gps.location.lng();
+    f["accuracyMeters"]["doubleValue"]   = gps.hdop.isValid() ? (gps.hdop.hdop() * 5.0) : 25.0;
+  }
+  f["preAlertActive"]["booleanValue"]    = preAlertActive;
+  f["sosActive"]["booleanValue"]         = (lastActiveAlertId.length() > 0);
+  f["wifiRssi"]["integerValue"]          = String(WiFi.RSSI());
+  f["updatedAt"]["integerValue"]         = String((unsigned long long)epochMs);
+
+  String body;
+  serializeJson(doc, body);
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setTimeout(4000);
+  String url = String("https://firestore.googleapis.com/v1/projects/") + FIREBASE_PROJECT_ID +
+               "/databases/(default)/documents/Users/" + uid + "/hardware/esp32_pendant";
+  if (!http.begin(client, url)) return false;
+
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("Authorization", "Bearer " + idToken);
+  int code = http.PATCH(body);
+  String resp = (code < 200 || code >= 300) ? http.getString() : "";
+  http.end();
+
+  if (code == 401 && refreshFirebaseToken()) {
+    if (!http.begin(client, url)) return false;
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("Authorization", "Bearer " + idToken);
+    code = http.PATCH(body);
+    resp = (code < 200 || code >= 300) ? http.getString() : "";
+    http.end();
+  }
+
+  drainGpsSerial();
+  if (code >= 200 && code < 300) {
+    Serial.printf("[Firestore] Hardware telemetry synced -> Users/%s/hardware/esp32_pendant (mic=%.1f, vib=%d, gps=%d)\n",
+                  uid.c_str(), intervalPeakMicRms, intervalVibPulses, gpsFix ? 1 : 0);
+    return true;
+  }
+  Serial.printf("[Firestore] Telemetry PATCH failed HTTP %d: %s\n", code, resp.c_str());
+  return false;
+}
+
+/**
+ * Logs discrete sensor/button events into Users/{uid}/hardwareEvents/{eventId}
+ */
+bool logHardwareEventToFirestore(const String& eventType, const String& details) {
+  if (idToken.length() == 0 || uid.length() == 0) return false;
+  drainGpsSerial();
+
+  uint64_t epochMs = getEpochMillis();
+  String eventId = generateEventId(epochMs);
+  bool gpsFix = gps.location.isValid() && gps.location.age() < 60000;
+  int sats = gps.satellites.isValid() ? gps.satellites.value() : 0;
+
+  JsonDocument doc;
+  JsonObject f = doc["fields"].to<JsonObject>();
+  f["eventId"]["stringValue"]            = eventId;
+  f["ownerUid"]["stringValue"]           = uid;
+  f["eventType"]["stringValue"]          = eventType;
+  f["details"]["stringValue"]            = details;
+  f["micRms"]["doubleValue"]             = (double)currentMicRms;
+  f["vibrationPulses"]["integerValue"]   = String(vibWindowPulses);
+  f["gpsFix"]["booleanValue"]            = gpsFix;
+  f["satellites"]["integerValue"]        = String(sats);
+  if (gpsFix) {
+    f["latitude"]["doubleValue"]         = gps.location.lat();
+    f["longitude"]["doubleValue"]        = gps.location.lng();
+  }
+  f["sourceDevice"]["stringValue"]       = "ESP32_DEVKIT_V1";
+  f["timestamp"]["integerValue"]         = String((unsigned long long)epochMs);
+
+  String body;
+  serializeJson(doc, body);
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setTimeout(4000);
+  String url = String("https://firestore.googleapis.com/v1/projects/") + FIREBASE_PROJECT_ID +
+               "/databases/(default)/documents/Users/" + uid + "/hardwareEvents/" + eventId;
+  if (!http.begin(client, url)) return false;
+
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("Authorization", "Bearer " + idToken);
+  int code = http.PATCH(body);
+  String resp = (code < 200 || code >= 300) ? http.getString() : "";
+  http.end();
+
+  drainGpsSerial();
+  if (code >= 200 && code < 300) {
+    Serial.println("[Firestore] Logged event " + eventType + " -> hardwareEvents/" + eventId);
+    return true;
+  }
+  Serial.printf("[Firestore] Event PATCH failed HTTP %d: %s\n", code, resp.c_str());
   return false;
 }
 
@@ -516,6 +727,8 @@ bool dispatchSosToFirestore(const String& alertId, const String& triggerSource, 
     f1["longitude"]["doubleValue"]       = lng;
     f1["accuracyMeters"]["doubleValue"]  = hdop * 5.0;
   }
+  f1["micRms"]["doubleValue"]            = (double)currentMicRms;
+  f1["vibrationPulses"]["integerValue"]  = String(vibWindowPulses);
   f1["status"]["stringValue"]            = "ACTIVE";
   f1["dispatchStatus"]["stringValue"]    = "SYNCED_CLOUD";
   f1["sourceDevice"]["stringValue"]      = "ESP32_DEVKIT_V1";
@@ -545,6 +758,7 @@ bool dispatchSosToFirestore(const String& alertId, const String& triggerSource, 
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
+  http.setTimeout(5000);
   String url = String("https://firestore.googleapis.com/v1/") + docPrefix + ":commit";
   if (!http.begin(client, url)) return false;
 
@@ -563,11 +777,12 @@ bool dispatchSosToFirestore(const String& alertId, const String& triggerSource, 
     http.end();
   }
 
+  drainGpsSerial();
   if (code >= 200 && code < 300) {
     Serial.println("[Firestore] SOS committed atomically: " + alertId);
     return true;
   }
-  Serial.printf("[Firestore] Commit failed HTTP %d: %s\n", code, resp.c_str());
+  Serial.printf("[Firestore] SOS Commit failed HTTP %d: %s\n", code, resp.c_str());
   return false;
 }
 
@@ -576,14 +791,15 @@ bool resolveAlertInFirestore(const String& alertId, uint64_t epochMs) {
 
   JsonDocument doc;
   JsonObject fields = doc["fields"].to<JsonObject>();
-  fields["status"]["stringValue"]       = "RESOLVED";
-  fields["resolvedAt"]["integerValue"]  = String((unsigned long long)epochMs);
+  fields["status"]["stringValue"]      = "RESOLVED";
+  fields["resolvedAt"]["integerValue"] = String((unsigned long long)epochMs);
   String body;
   serializeJson(doc, body);
 
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
+  http.setTimeout(4000);
   String url = String("https://firestore.googleapis.com/v1/projects/") + FIREBASE_PROJECT_ID +
                "/databases/(default)/documents/Users/" + uid + "/alerts/" + alertId +
                "?updateMask.fieldPaths=status&updateMask.fieldPaths=resolvedAt";
@@ -592,6 +808,7 @@ bool resolveAlertInFirestore(const String& alertId, uint64_t epochMs) {
   http.addHeader("Authorization", "Bearer " + idToken);
   int code = http.PATCH(body);
   http.end();
+  drainGpsSerial();
   return (code >= 200 && code < 300);
 }
 
@@ -612,6 +829,7 @@ bool updateLiveLocationInFirestore(double lat, double lng, double accuracyMeters
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
+  http.setTimeout(4000);
   String url = String("https://firestore.googleapis.com/v1/projects/") + FIREBASE_PROJECT_ID +
                "/databases/(default)/documents/LiveLocations/" + uid;
   if (!http.begin(client, url)) return false;
@@ -619,6 +837,7 @@ bool updateLiveLocationInFirestore(double lat, double lng, double accuracyMeters
   http.addHeader("Authorization", "Bearer " + idToken);
   int code = http.PATCH(body);
   http.end();
+  drainGpsSerial();
   return (code >= 200 && code < 300);
 }
 
@@ -678,5 +897,13 @@ String generateAlertId(uint64_t epochMs) {
   uint64_t mac = ESP.getEfuseMac();
   char buf[48];
   snprintf(buf, sizeof(buf), "esp_%04X_%llu", (uint16_t)(mac & 0xFFFF), (unsigned long long)epochMs);
+  return String(buf);
+}
+
+String generateEventId(uint64_t epochMs) {
+  static uint16_t seq = 0;
+  seq++;
+  char buf[48];
+  snprintf(buf, sizeof(buf), "evt_%llu_%u", (unsigned long long)epochMs, (unsigned)seq);
   return String(buf);
 }

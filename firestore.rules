@@ -111,6 +111,25 @@ service cloud.firestore {
       match /notifications/{notificationId} {
         allow read, write: if isOwner(uid);
       }
+
+      match /hardware/{deviceId} {
+        allow read: if isOwner(uid) || isGuardianWith(uid, 'canViewLiveLocation');
+        allow create, update: if isOwner(uid)
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.updatedAt is number
+          && hasValidCoords(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /hardwareEvents/{eventId} {
+        allow read: if isOwner(uid) || isGuardianWith(uid, 'canReceiveSosAlerts');
+        allow create, update: if isOwner(uid)
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.eventType is string
+          && request.resource.data.timestamp is number
+          && hasValidCoords(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
     }
 
     match /emergencyContacts/{uid} {
