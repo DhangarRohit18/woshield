@@ -12,6 +12,7 @@ public final class EmergencyContactValidator {
     public static final String ERROR_EMAIL_IN_NAME = "Enter name only, not an email address";
     public static final String ERROR_EMPTY_NUMBER = "Please enter a mobile number";
     public static final String ERROR_INVALID_NUMBER = "Enter a valid 10-digit mobile number";
+    public static final String ERROR_DUPLICATE_NUMBER = "This mobile number is already saved";
 
     private static final Pattern MOBILE_NUMBER_PATTERN = Pattern.compile("[0-9]{10}");
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
@@ -53,6 +54,38 @@ public final class EmergencyContactValidator {
         }
         if (!MOBILE_NUMBER_PATTERN.matcher(trimmed).matches()) {
             return ERROR_INVALID_NUMBER;
+        }
+        return null;
+    }
+
+    /**
+     * Validates both contact fields (name + 10-digit mobile number) and ensures no duplicate
+     * mobile number exists in {@code existingNumbers} outside {@code excludeIndex}.
+     */
+    public static String validateContactEntry(
+            String name,
+            String mobileNumber,
+            java.util.List<String> existingNumbers,
+            int excludeIndex) {
+        String nameError = validateName(name);
+        if (nameError != null) {
+            return nameError;
+        }
+        String numberError = validateMobileNumber(mobileNumber);
+        if (numberError != null) {
+            return numberError;
+        }
+        if (existingNumbers != null) {
+            String target = mobileNumber.trim();
+            for (int i = 0; i < existingNumbers.size(); i++) {
+                if (i == excludeIndex) {
+                    continue;
+                }
+                String existing = existingNumbers.get(i);
+                if (existing != null && target.equals(existing.trim())) {
+                    return ERROR_DUPLICATE_NUMBER;
+                }
+            }
         }
         return null;
     }

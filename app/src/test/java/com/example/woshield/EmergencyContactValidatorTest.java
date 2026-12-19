@@ -73,4 +73,23 @@ public class EmergencyContactValidatorTest {
         assertFalse(EmergencyContactValidator.isValidContact("Mom", "98765432101"));
         assertFalse(EmergencyContactValidator.isValidContact("", "9876543210"));
     }
+
+    @Test
+    public void validateContactEntry_enforcesNameMobileAndDeduplication() {
+        java.util.List<String> existing = java.util.Arrays.asList("9876543210", "9123456789");
+
+        // Rejects duplicate when adding a new contact
+        assertEquals(EmergencyContactValidator.ERROR_DUPLICATE_NUMBER,
+                EmergencyContactValidator.validateContactEntry("Mom", "9876543210", existing, -1));
+
+        // Allows saving updated name for the same contact index when editing
+        assertNull(EmergencyContactValidator.validateContactEntry("Mom Updated", "9876543210", existing, 0));
+
+        // Rejects colliding with another contact's mobile number during edit
+        assertEquals(EmergencyContactValidator.ERROR_DUPLICATE_NUMBER,
+                EmergencyContactValidator.validateContactEntry("Mom", "9123456789", existing, 0));
+
+        // Accepts new unique 10-digit mobile contact
+        assertNull(EmergencyContactValidator.validateContactEntry("Sister", "9988776655", existing, -1));
+    }
 }

@@ -31,6 +31,8 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.ListenerRegistration;
 
+import org.json.JSONObject;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -39,7 +41,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-public class FamilyDashboardActivity extends AppCompatActivity {
+public class FamilyDashboardActivity extends AppCompatActivity implements ContactAdapter.OnContactActionListener {
     private static final String TAG = "FamilyDashboardAct";
 
     // UI Views
@@ -48,6 +50,11 @@ public class FamilyDashboardActivity extends AppCompatActivity {
     private MaterialCardView cardPendingInvitesBanner;
     private TextView tvPendingInvitesCount;
     private MaterialButton btnReviewInvites;
+    private TextView tvFamilyContactsBadge;
+    private MaterialButton btnAddFamilyContact;
+    private RecyclerView rvFamilyEmergencyContacts;
+    private MaterialCardView cardEmptyFamilyContacts;
+    private MaterialButton btnEmptyAddFamilyContact;
     private TextView tvProtectedCountBadge;
     private ProgressBar progressDashboard;
     private RecyclerView rvFamilyMembers;
@@ -60,6 +67,8 @@ public class FamilyDashboardActivity extends AppCompatActivity {
     private FamilyCircleRepository circleRepository;
     private FamilyAlertRepository alertRepository;
     private FamilyDashboardAdapter adapter;
+    private ContactAdapter emergencyContactAdapter;
+    private final List<JSONObject> emergencyContactsList = new ArrayList<>();
     private final List<FamilyMember> protectedWardsList = new ArrayList<>();
     private final List<CircleInvitation> pendingInvitationsList = new ArrayList<>();
 
@@ -99,6 +108,11 @@ public class FamilyDashboardActivity extends AppCompatActivity {
         cardPendingInvitesBanner = findViewById(R.id.card_pending_invites_banner);
         tvPendingInvitesCount = findViewById(R.id.tv_pending_invites_count);
         btnReviewInvites = findViewById(R.id.btn_review_invites);
+        tvFamilyContactsBadge = findViewById(R.id.tv_family_contacts_badge);
+        btnAddFamilyContact = findViewById(R.id.btn_add_family_contact);
+        rvFamilyEmergencyContacts = findViewById(R.id.rv_family_emergency_contacts);
+        cardEmptyFamilyContacts = findViewById(R.id.card_empty_family_contacts);
+        btnEmptyAddFamilyContact = findViewById(R.id.btn_empty_add_family_contact);
         tvProtectedCountBadge = findViewById(R.id.tv_protected_count_badge);
         progressDashboard = findViewById(R.id.progress_dashboard);
         rvFamilyMembers = findViewById(R.id.rv_family_members);
@@ -123,6 +137,10 @@ public class FamilyDashboardActivity extends AppCompatActivity {
     }
 
     private void setupRecyclerView() {
+        emergencyContactAdapter = new ContactAdapter(emergencyContactsList, this);
+        rvFamilyEmergencyContacts.setLayoutManager(new LinearLayoutManager(this));
+        rvFamilyEmergencyContacts.setAdapter(emergencyContactAdapter);
+
         adapter = new FamilyDashboardAdapter(protectedWardsList, new FamilyDashboardAdapter.OnMemberActionListener() {
             @Override
             public void onMemberClick(FamilyMember member) {
@@ -145,14 +163,130 @@ public class FamilyDashboardActivity extends AppCompatActivity {
 
     private void setupActions() {
         swipeRefresh.setOnRefreshListener(this::loadDashboardData);
-        fabInviteMember.setOnClickListener(v -> showInviteMemberDialog());
+        fabInviteMember.setOnClickListener(v -> showAddEmergencyContactDialog(-1, null));
+        btnAddFamilyContact.setOnClickListener(v -> showAddEmergencyContactDialog(-1, null));
+        btnEmptyAddFamilyContact.setOnClickListener(v -> showAddEmergencyContactDialog(-1, null));
         btnEmptyInvite.setOnClickListener(v -> showInviteMemberDialog());
         btnReviewInvites.setOnClickListener(v -> showPendingInvitationsDialog());
         cardPendingInvitesBanner.setOnClickListener(v -> showPendingInvitationsDialog());
-        btnManageMySharing.setOnClickListener(v -> showManageSharingDialog());
+        btnManageMySharing.setOnClickListener(v -> showInviteMemberDialog());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshEmergencyContacts();
+    }
+
+    private void refreshEmergencyContacts() {
+        emergencyContactsList.clear();
+        emergencyContactsList.addAll(EmergencyContactStore.loadContacts(this));
+        if (emergencyContactAdapter != null) {
+            emergencyContactAdapter.notifyDataSetChanged();
+        }
+        updateEmergencyContactsState();
+        EmergencyContactStore.hydrateFromFirestoreIfEmpty(this, restored -> {
+            if (!isFinishing() && !isDestroyed()) {
+                emergencyContactsList.clear();
+                emergencyContactsList.addAll(EmergencyContactStore.loadContacts(this));
+                if (emergencyContactAdapter != null) {
+                    emergencyContactAdapter.notifyDataSetChanged();
+                }
+                updateEmergencyContactsState();
+            }
+        });
+    }
+
+    private void updateEmergencyContactsState() {
+        int count = emergencyContactsList.size();
+        if (tvFamilyContactsBadge != null) {
+            tvFamilyContactsBadge.setText(count + (count == 1 ? " Contact" : " Contacts"));
+        }
+        if (cardEmptyFamilyContacts != null && rvFamilyEmergencyContacts != null) {
+            cardEmptyFamilyContacts.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
+            rvFamilyEmergencyContacts.setVisibility(count == 0 ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    /**
+     * Dialog to add or edit an emergency contact in Family Circle using ONLY Name and Mobile Number.
+     */
+    private void showAddEmergencyContactDialog(int editingPosition, JSONObject existingContact) {
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_add_emergency_contact, null);
+        TextView tvTitle = dialogView.findViewById(R.id.tv_dialog_contact_title);
+        TextInputEditText etName = dialogView.findViewById(R.id.et_family_contact_name);
+        TextInputEditText etMobile = dialogView.findViewById(R.id.et_family_contact_mobile);
+
+        if (editingPosition >= 0 && existingContact != null) {
+            tvTitle.setText("Update Emergency Contact");
+            etName.setText(existingContact.optString("name", ""));
+            etMobile.setText(existingContact.optString("number", ""));
+        }
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .setPositiveButton(editingPosition >= 0 ? "Update" : "Save Contact", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = etName.getText() != null ? etName.getText().toString().trim() : "";
+            String mobile = etMobile.getText() != null ? etMobile.getText().toString().trim() : "";
+
+            etName.setError(null);
+            etMobile.setError(null);
+
+            String error = EmergencyContactStore.saveContact(this, emergencyContactsList, editingPosition, name, mobile);
+            if (error != null) {
+                if (EmergencyContactValidator.ERROR_EMPTY_NAME.equals(error)
+                        || EmergencyContactValidator.ERROR_EMAIL_IN_NAME.equals(error)) {
+                    etName.setError(error);
+                    etName.requestFocus();
+                } else {
+                    etMobile.setError(error);
+                    etMobile.requestFocus();
+                }
+                Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            emergencyContactAdapter.notifyDataSetChanged();
+            updateEmergencyContactsState();
+            Toast.makeText(this, editingPosition >= 0 ? "Contact updated" : "Emergency contact added", Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+        }));
+        dialog.show();
+    }
+
+    @Override
+    public void onEdit(int position, JSONObject contact) {
+        showAddEmergencyContactDialog(position, contact);
+    }
+
+    @Override
+    public void onDelete(int position) {
+        if (position < 0 || position >= emergencyContactsList.size()) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Delete Contact")
+                .setMessage("Remove this emergency contact from Family Circle?")
+                .setPositiveButton("Delete", (d, w) -> {
+                    if (position >= emergencyContactsList.size()) {
+                        return;
+                    }
+                    emergencyContactsList.remove(position);
+                    EmergencyContactStore.saveContacts(this, emergencyContactsList);
+                    emergencyContactAdapter.notifyDataSetChanged();
+                    updateEmergencyContactsState();
+                    Toast.makeText(this, "Contact removed", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void loadDashboardData() {
+        refreshEmergencyContacts();
         progressDashboard.setVisibility(View.VISIBLE);
         cleanupRealtimeListeners();
         layoutActiveAlertsContainer.removeAllViews();
@@ -536,15 +670,6 @@ public class FamilyDashboardActivity extends AppCompatActivity {
                     });
                 })
                 .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private void showManageSharingDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("Manage Safety Circle")
-                .setMessage("To add a new family member, tap '+ Invite Member'. To revoke an active member's access, tap on their card and select 'Revoke Circle Access'.")
-                .setPositiveButton("Invite New", (dialog, which) -> showInviteMemberDialog())
-                .setNegativeButton("Close", null)
                 .show();
     }
 

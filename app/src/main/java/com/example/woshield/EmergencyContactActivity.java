@@ -1,11 +1,7 @@
 package com.example.woshield;
 
-import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.preference.PreferenceManager;
 import android.text.Editable;
-import android.text.InputType;
-import android.widget.EditText;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
@@ -16,13 +12,10 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 
-import org.json.JSONArray;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 
 public class EmergencyContactActivity extends AppCompatActivity implements ContactAdapter.OnContactActionListener {
 
@@ -31,7 +24,6 @@ public class EmergencyContactActivity extends AppCompatActivity implements Conta
     private RecyclerView rvContacts;
     private ContactAdapter adapter;
     private List<JSONObject> contactList;
-    private String generatedOtp;
     private int editingPosition = -1;
 
     @Override
@@ -51,6 +43,13 @@ public class EmergencyContactActivity extends AppCompatActivity implements Conta
         rvContacts.setLayoutManager(new LinearLayoutManager(this));
         rvContacts.setAdapter(adapter);
 
+        EmergencyContactStore.hydrateFromFirestoreIfEmpty(this, restored -> {
+            if (!isFinishing() && !isDestroyed()) {
+                loadContactsFromPrefs();
+                adapter.notifyDataSetChanged();
+            }
+        });
+
         btnSaveContact.setOnClickListener(v -> {
             String name = getTrimmedText(etEmergencyName);
             String number = getTrimmedText(etEmergencyContact);
@@ -58,106 +57,49 @@ public class EmergencyContactActivity extends AppCompatActivity implements Conta
             etEmergencyName.setError(null);
             etEmergencyContact.setError(null);
 
-            String nameError = EmergencyContactValidator.validateName(name);
-            if (nameError != null) {
-                etEmergencyName.setError(nameError);
-                etEmergencyName.requestFocus();
-                Toast.makeText(this, nameError, Toast.LENGTH_SHORT).show();
-                return;
-            }
-
-            String numberError = EmergencyContactValidator.validateMobileNumber(number);
-            if (numberError != null) {
-                etEmergencyContact.setError(numberError);
-                etEmergencyContact.requestFocus();
-                Toast.makeText(this, numberError, Toast.LENGTH_SHORT).show();
+            String error = EmergencyContactStore.saveContact(this, contactList, editingPosition, name, number);
+            if (error != null) {
+                if (EmergencyContactValidator.ERROR_EMPTY_NAME.equals(error)
+                        || EmergencyContactValidator.ERROR_EMAIL_IN_NAME.equals(error)) {
+                    etEmergencyName.setError(error);
+                    etEmergencyName.requestFocus();
+                } else {
+                    etEmergencyContact.setError(error);
+                    etEmergencyContact.requestFocus();
+                }
+                Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
                 return;
             }
 
             if (editingPosition == -1) {
-                // New Contact - using OTP verification for security
-                generatedOtp = String.valueOf(1000 + new Random().nextInt(9000));
-                Toast.makeText(this, "OTP sent: " + generatedOtp, Toast.LENGTH_LONG).show();
-                showOtpDialog(name, number);
+                adapter.notifyItemInserted(contactList.size() - 1);
+                Toast.makeText(this, "Emergency contact added", Toast.LENGTH_SHORT).show();
             } else {
-                // Updating existing contact - skip OTP for simple edits
-                updateContact(editingPosition, name, number);
+                adapter.notifyItemChanged(editingPosition);
+                editingPosition = -1;
+                btnSaveContact.setText("ADD CONTACT");
+                Toast.makeText(this, "Contact updated", Toast.LENGTH_SHORT).show();
             }
+            clearFields();
         });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        loadContactsFromPrefs();
+        if (adapter != null) {
+            adapter.notifyDataSetChanged();
+        }
     }
 
     private void loadContactsFromPrefs() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        String contactsJson = prefs.getString("emergency_contacts", "[]");
-        try {
-            JSONArray array = new JSONArray(contactsJson);
-            contactList.clear();
-            for (int i = 0; i < array.length(); i++) {
-                contactList.add(array.getJSONObject(i));
-            }
-        } catch (JSONException e) {
-            e.printStackTrace();
-        }
+        contactList.clear();
+        contactList.addAll(EmergencyContactStore.loadContacts(this));
     }
 
     private void saveContactsToPrefs() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        JSONArray array = new JSONArray();
-        for (JSONObject contact : contactList) {
-            array.put(contact);
-        }
-        prefs.edit().putString("emergency_contacts", array.toString()).apply();
-    }
-
-    private void showOtpDialog(final String name, final String number) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Verify Contact");
-        final EditText inputOtp = new EditText(this);
-        inputOtp.setHint("Enter OTP");
-        inputOtp.setInputType(InputType.TYPE_CLASS_NUMBER);
-        builder.setView(inputOtp);
-
-        builder.setPositiveButton("Verify", (dialog, which) -> {
-            String enteredOtp = inputOtp.getText().toString().trim();
-            if (enteredOtp.equals(generatedOtp)) {
-                addNewContact(name, number);
-            } else {
-                Toast.makeText(this, "Incorrect OTP", Toast.LENGTH_SHORT).show();
-            }
-        });
-        builder.setNegativeButton("Cancel", null);
-        builder.show();
-    }
-
-    private void addNewContact(String name, String number) {
-        try {
-            JSONObject newContact = new JSONObject();
-            newContact.put("name", name);
-            newContact.put("number", number);
-            contactList.add(newContact);
-            saveContactsToPrefs();
-            adapter.notifyItemInserted(contactList.size() - 1);
-            clearFields();
-            Toast.makeText(this, "Contact saved", Toast.LENGTH_SHORT).show();
-        } catch (JSONException e) {
-            e.printStackTrace();
-        }
-    }
-
-    private void updateContact(int position, String name, String number) {
-        try {
-            JSONObject contact = contactList.get(position);
-            contact.put("name", name);
-            contact.put("number", number);
-            saveContactsToPrefs();
-            adapter.notifyItemChanged(position);
-            clearFields();
-            editingPosition = -1;
-            btnSaveContact.setText("ADD CONTACT");
-            Toast.makeText(this, "Contact updated", Toast.LENGTH_SHORT).show();
-        } catch (JSONException e) {
-            e.printStackTrace();
-        }
+        EmergencyContactStore.saveContacts(this, contactList);
     }
 
     private String getTrimmedText(TextInputEditText field) {

@@ -21,8 +21,8 @@
             android:layout_height="?attr/actionBarSize"
             app:navigationIcon="@drawable/ic_arrow_back"
             app:navigationIconTint="@color/white"
-            app:title="Family Dashboard"
-            app:subtitle="Trusted Safety Circle"
+            app:title="Family Circle"
+            app:subtitle="Emergency Contacts &amp; Trusted Circle"
             app:titleTextColor="@color/white"
             app:subtitleTextColor="@color/soft_violet" />
 
@@ -123,12 +123,111 @@
 
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 3. SECTION HEADER: PROTECTED MEMBERS -->
+                <!-- 3. EMERGENCY CONTACTS IN FAMILY CIRCLE (NAME + MOBILE ONLY) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginHorizontal="16dp"
-                    android:layout_marginTop="18dp"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-black"
+                        android:letterSpacing="0.04"
+                        android:text="EMERGENCY CONTACTS"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_family_contacts_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/badge_safe"
+                        android:fontFamily="sans-serif-medium"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="2dp"
+                        android:text="0 Saved"
+                        android:textColor="@color/status_safe"
+                        android:textSize="11sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_add_family_contact"
+                        style="@style/Widget.MaterialComponents.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:text="+ Add"
+                        android:textColor="@color/royal_violet"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rv_family_emergency_contacts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp"
+                    android:nestedScrollingEnabled="false" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_empty_family_contacts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginTop="4dp"
+                    app:cardBackgroundColor="@color/white"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="1dp"
+                    app:strokeColor="@color/subtle_border"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:padding="18dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="No Emergency Contacts Yet"
+                            android:textColor="@color/dark_purple"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:fontFamily="sans-serif"
+                            android:gravity="center"
+                            android:text="Add a family contact using only their name and 10-digit mobile number for instant SOS SMS alerts."
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_empty_add_family_contact"
+                            style="@style/Widget.MaterialComponents.Button"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:backgroundTint="@color/royal_violet"
+                            android:text="+ Add Emergency Contact"
+                            android:textColor="@color/white" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 4. SECTION HEADER: PROTECTED MEMBERS -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginTop="22dp"
                     android:layout_marginBottom="8dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
@@ -228,7 +327,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="18dp"
                             android:backgroundTint="@color/deep_purple"
-                            android:text="+ Invite Family Member"
+                            android:text="+ Invite Family Account"
                             android:textColor="@color/white" />
 
                     </LinearLayout>
@@ -281,7 +380,7 @@
                                 style="@style/Widget.MaterialComponents.Button.TextButton"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Manage My Circle Members"
+                                android:text="Invite Guardian Account"
                                 android:textColor="@color/deep_purple" />
 
                         </LinearLayout>
@@ -296,7 +395,7 @@
 
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
-    <!-- FLOATING ACTION BUTTON: INVITE NEW MEMBER -->
+    <!-- FLOATING ACTION BUTTON: ADD EMERGENCY CONTACT (NAME + MOBILE) -->
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
         android:id="@+id/fab_invite_member"
         android:layout_width="wrap_content"
@@ -305,7 +404,7 @@
         android:layout_marginEnd="20dp"
         android:layout_marginBottom="88dp"
         android:backgroundTint="@color/royal_violet"
-        android:text="Invite Member"
+        android:text="Add Contact"
         android:textColor="@color/white"
         app:icon="@drawable/ic_add"
         app:iconTint="@color/white" />
