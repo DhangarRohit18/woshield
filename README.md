@@ -9,7 +9,8 @@
 - **Language & UI**: Native Java 8, Android XML layouts, AndroidX, Material Components 3 (`Theme.WoShield` white `#FFFFFF` surface + Royal Violet `#6D4AFF` primary accent).
 - **Build & Target SDK**: AGP 8.1.4, `compileSdk 34`, `targetSdk 34`, `minSdk 24`.
 - **Local Persistence & Background Sync**: Room `2.6.1` (`WoShieldDatabase` — `PendingEmergencyDao`, `ReplayGuardDao`, `SafetyAuditLogDao`), WorkManager `2.9.0` (`EmergencyOutboxSyncWorker`).
-- **Backend & Cloud**: Firebase Authentication `22.3.1`, Firebase Realtime Database `20.3.0`, Firebase Storage `20.3.0`, Firebase Cloud Messaging `23.4.1`, and Node 18 Cloud Functions (`functions/index.js`).
+- **Backend & Cloud**: Firebase BOM `35.1.0` (Firebase Authentication `25.0.0`, Cloud Firestore `27.1.0`, Firebase Storage `23.0.0`, Firebase Cloud Messaging `26.0.1`) and Node 18 Cloud Functions (`functions/index.js`).
+- **Companion Hardware**: Seeed Studio XIAO ESP32-S3 wearable safety pendant (`hardware/woshield_pendant/woshield_pendant.ino`) integrating L76K GNSS, INMP441 I2S MEMS microphone, 2-second SOS hold trigger, haptic alert motor, NVS offline SOS outbox, and direct Cloud Firestore REST `:commit` integration.
 - **Maps & Location**: Google Play Services Maps `18.2.0`, Location `21.2.0`, Google Places `3.3.0`, plus hybrid Leaflet web radar (`nightshift_leaflet_map.html`) and custom vector fallback (`OfflineNightMapView`).
 - **Networking & Media**: Retrofit `2.9.0`, OkHttp logging interceptor `4.9.3`, Gson `2.10.1`, Glide `4.12.0`, Cloudinary Android SDK `2.3.1` (optional unsigned preset upload).
 
@@ -61,12 +62,14 @@ Shared `BottomNavController` binds one cohesive navigation bar across all five p
 ## Firebase & API Configuration
 
 ### Firebase Project Setup (`woshield-bc86f`)
-1. `app/google-services.json` is pinned to Firebase project **`woshield-bc86f`** (`woshield-bc86f.firebasestorage.app`). Note that if you enable Realtime Database in a non-default region or new shard, verify `"firebase_url"` in `app/google-services.json` matches your Firebase Console database URL.
-2. Deploy security rules and backend functions using Firebase CLI:
-   - `database.rules.json` (Realtime Database rules with root deny-by-default, UID ownership, `auth.token.admin === true` admin checks, permission checks, coordinate validation, and `.indexOn` indexes)
+1. `app/google-services.json` is pinned to Firebase project **`woshield-bc86f`** (`woshield-bc86f.firebasestorage.app`). Enable **Cloud Firestore** (`(default)` database) and **Firebase Authentication** (Email/Password) in the `woshield-bc86f` Firebase Console.
+2. Deploy security rules, indexes, and backend functions using Firebase CLI:
+   - `firestore.rules` (Cloud Firestore rules with default-deny root, UID ownership, `request.auth.token.admin == true` governance checks, guardian permission verification under `circle_members/{ownerUid}/members/{guardianUid}`, and coordinate bounds validation)
+   - `firestore.indexes.json` (composite query indexes for `emergencyAlerts`, `invitations`, `DangerZones`, `communityReports`, `checkIns`, `sharing_sessions`, `privacy_logs`, and `safety_decisions`)
    - `storage.rules` (owner-scoped `evidence/{uid}/*` capped at 25 MB; `ProfilePictures/{uid}.jpg` capped at 5 MB)
    - `functions/index.js` (`fanoutSosToFamilyCircle`, `escalateOverdueCheckIns`, `setAdminRole`, `safetyCompanionProxy`)
    - Detailed schema reference: [FIREBASE_SCHEMA.md](file:///c:/Users/user/AndroidStudioProjects/Woshield/woshield2%20-%20Copy/FIREBASE_SCHEMA.md)
+   - ESP32-S3 hardware setup & wiring: [hardware/woshield_pendant/README.md](file:///c:/Users/user/AndroidStudioProjects/Woshield/woshield2%20-%20Copy/hardware/woshield_pendant/README.md)
 
 ### Local Build Configuration (`local.properties`, Never Committed)
 Add optional configuration properties in `local.properties`:
@@ -118,5 +121,5 @@ Full executed results and verification details are documented in [TESTING_REPORT
 
 1. **Physical Hardware Requirements**: Cellular SMS carrier delivery, physical power-button 3-tap triggers while screen-off, hardware accelerometer shake, and real multi-device BLE advertising/Wi-Fi subnet broadcasts require physical Android devices on the same LAN/proximity range and cannot be fully verified without multiple physical phones.
 2. **Offline Mesh Scope**: `OfflineMeshSosManager` supports same-subnet UDP IPv4/multicast broadcast and BLE packet payloads within radio range, not global delay-tolerant mesh routing across unconnected cells.
-3. **Firebase Rules & Cloud Functions Deployment**: Firebase Realtime Database rules (`database.rules.json`), Storage rules (`storage.rules`), and Cloud Functions (`functions/index.js`) were syntax-validated locally; live RTDB/Storage Emulator rule execution requires downloading the Firebase RTDB emulator runtime and deploying `functions/` to a configured Firebase Blaze project.
+3. **Firebase Rules & Cloud Functions Deployment**: Cloud Firestore rules (`firestore.rules`), composite indexes (`firestore.indexes.json`), Storage rules (`storage.rules`), and Cloud Functions (`functions/index.js`) were validated locally; deploying `functions/` requires a configured Firebase Blaze project (`woshield-bc86f`).
 4. **Offline Safe-Haven Dataset Verification**: Bundled CSV records (`assets/nightowl_seed_records.csv`) largely carry `unknown` or `probable` statuses without live hours APIs; unverified entries are intentionally surfaced as `UNVERIFIED` or `PROBABLE` rather than promoted as open/verified.

@@ -4,9 +4,13 @@ import com.example.woshield.core.UnifiedLocationManager;
 import com.example.woshield.data.local.PendingEmergencyEventEntity;
 import com.example.woshield.emergency.AlertIdGenerator;
 import com.example.woshield.emergency.DuplicateAlertSuppressor;
+import com.example.woshield.emergency.EmergencyOutboxSyncWorker;
 import com.example.woshield.emergency.MeshPacketValidator;
+import com.google.firebase.firestore.FieldValue;
 
 import org.junit.Test;
+
+import java.util.Map;
 
 import static org.junit.Assert.*;
 
@@ -137,5 +141,31 @@ public class EmergencyReliabilityTest {
         MeshPacketValidator.ValidationResult sixth = validator.validateIncomingJson(sixthPkt, "receiver_device_1", now + 6);
         assertFalse(sixth.valid);
         assertTrue(sixth.rateLimited);
+    }
+
+    @Test
+    public void outboxPayload_containsFirestoreRequiredFields() {
+        PendingEmergencyEventEntity event = new PendingEmergencyEventEntity(
+                "ws_1700000200_sos_112233_abcdef",
+                "uid_owner_1",
+                "MANUAL_SOS_HOLD",
+                "User held SOS button",
+                18.4628,
+                73.8649,
+                8.5f,
+                true,
+                1_700_000_200_000L,
+                "https://example.com/evidence.m4a"
+        );
+        Map<String, Object> payload = EmergencyOutboxSyncWorker.buildFirebaseAlertPayload(event, "uid_owner_1");
+        assertEquals("ws_1700000200_sos_112233_abcdef", payload.get("alertId"));
+        assertEquals("uid_owner_1", payload.get("ownerUid"));
+        assertEquals("MANUAL_SOS_HOLD", payload.get("triggerSource"));
+        assertEquals(1_700_000_200_000L, payload.get("timestamp"));
+        assertEquals(1_700_000_200_000L, payload.get("timestampMs"));
+        assertEquals("ACTIVE", payload.get("status"));
+        assertEquals("ANDROID_APP", payload.get("sourceDevice"));
+        assertTrue(payload.get("serverTimestamp") instanceof FieldValue);
+        assertEquals("https://example.com/evidence.m4a", payload.get("evidenceRef"));
     }
 }

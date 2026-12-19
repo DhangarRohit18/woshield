@@ -85,8 +85,9 @@ flowchart LR
     Room --> Sms["SmsHelper -> SmsStatusReceiver (SENT vs DELIVERED vs FAILED)"]
     Room --> Mesh["OfflineMeshSosManager (WOSHIELD_OFFLINE_SOS_V1 UDP/BLE)"]
     Room --> Worker["WorkManager EmergencyOutboxSyncWorker (Connected constraint)"]
-    Worker --> RTDB[("Firebase RTDB emergencyAlerts/{alertId} & alerts/{uid}/{alertId}")]
-    RTDB --> CF["Cloud Function fanoutSosToFamilyCircle"]
+    Worker --> FS[("Cloud Firestore emergencyAlerts/{alertId} & Users/{uid}/alerts/{alertId}")]
+    Pendant["ESP32-S3 Pendant Hardware SOS"] --> FS
+    FS --> CF["Cloud Function fanoutSosToFamilyCircle"]
     CF --> FCM["WoShieldFirebaseMessagingService -> Authorized Guardians"]
 ```
 
@@ -105,7 +106,7 @@ flowchart LR
 | **7. Community Safety Network** | `BookActivity`, `Nearby_Safe`, `CommunityReportRepository`, `OfflineMeshSosManager`, `NearbySosAlertActivity`, `MeshPacketValidator` | Privacy-masked reporter aliases, 150m duplicate zone detection, TTL expiry, admin moderation states (`pending`/`approved`/`rejected`), hardened nearby Wi-Fi/BLE SOS packets with replay/rate guards. |
 | **8. Privacy Center** | `PrivacyCenterActivity`, `PrivacyRepository`, `SharingSession`, `PrivacyActivityLog`, `SafetyAuditLogDao` | Per-member permission controls, temporary TTL sharing sessions, one-tap global sharing revocation, local audio cache clearing, expiring audit trail. |
 | **9. Safety Companion** | `ChatBotActivity`, `GroqSafetyService`, `SecuritySuggestionsActivity`, `Helpline`, `FakeCallActivity`, `IncomingCallActivity` | Groq LLM API (via `BuildConfig` / `safetyCompanionProxy`) + deterministic offline guidance fallback, prominent emergency disclaimers, non-blocking quick SOS button, 112/100/108/1091/1098/14567/1930 dialing. |
-| **10. Admin Governance** | `AdminDashboard`, `DangerZoneApprovalActivity`, `AdminModerationService`, `functions/index.js` | Scoped community danger-zone review, safe-place verification metadata management, aggregate platform statistics (`auth.token.admin === true` enforcement in RTDB rules), without automatic access to private location histories or evidence. |
+| **10. Admin Governance** | `AdminDashboard`, `DangerZoneApprovalActivity`, `AdminModerationService`, `functions/index.js` | Scoped community danger-zone review, safe-place verification metadata management, aggregate platform statistics (`auth.token.admin == true` enforcement in Firestore rules), without automatic access to private location histories or evidence. |
 
 ---
 
