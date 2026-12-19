@@ -506,12 +506,71 @@ public class HomePage extends AppCompatActivity {
                 startActivity(new Intent(HomePage.this, SmartCheckInActivity.class));
             });
         } else {
-            builder.setMessage("Your AI Safety Intelligence engine is actively monitoring scheduled routines, GPS corridor boundaries, and emergency signals.\n\nAll signals are currently nominal.");
+            builder.setMessage("Your AI Safety Intelligence engine is actively monitoring scheduled routines, GPS corridor boundaries, background voice protection, and emergency signals.\n\nTap 'Voice & Hardware' to customize threat/bullied keywords or link an ESP32 pendant.");
             builder.setPositiveButton("OK", null);
+            builder.setNeutralButton("Voice & Hardware", (dialog, which) -> showVoiceAndHardwareConfigDialog());
         }
 
         builder.setNegativeButton("Close", null);
         builder.show();
+    }
+
+    private void showVoiceAndHardwareConfigDialog() {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        com.example.woshield.voice.VoiceProtectionConfig cfg =
+                com.example.woshield.voice.VoiceProtectionConfig.fromPreferences(this);
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad / 2, pad, 0);
+
+        android.widget.EditText etPhrases = new android.widget.EditText(this);
+        etPhrases.setHint("Custom threat / bullied words (comma separated)");
+        if (!cfg.getCustomEmergencyPhrases().isEmpty()) {
+            etPhrases.setText(android.text.TextUtils.join(", ", cfg.getCustomEmergencyPhrases()));
+        }
+        container.addView(etPhrases);
+
+        android.widget.EditText etHardwareUid = new android.widget.EditText(this);
+        etHardwareUid.setHint("Optional ESP32 Anonymous UID from Serial Monitor");
+        etHardwareUid.setText(prefs.getString(SurakshaService.PREF_PAIRED_HARDWARE_UID, ""));
+        container.addView(etHardwareUid);
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Voice Shield & ESP32 Link")
+                .setMessage("Background Voice Shield automatically alerts saved emergency contacts when these threat or bullied words are detected.")
+                .setView(container)
+                .setPositiveButton("Save", (d, w) -> {
+                    String rawPhrases = etPhrases.getText().toString();
+                    java.util.List<String> list = new java.util.ArrayList<>();
+                    for (String part : rawPhrases.split("[,|]")) {
+                        if (part != null && !part.trim().isEmpty()) {
+                            list.add(part.trim());
+                        }
+                    }
+                    com.example.woshield.voice.VoiceProtectionConfig.saveCustomPhrases(this, list);
+
+                    String hwUid = etHardwareUid.getText().toString().trim();
+                    prefs.edit().putString(SurakshaService.PREF_PAIRED_HARDWARE_UID, hwUid).apply();
+
+                    String myUid = SessionManager.resolveUid(this);
+                    if (!hwUid.isEmpty() && myUid != null && !myUid.trim().isEmpty() && firestore != null) {
+                        java.util.Map<String, Object> pairDoc = new java.util.HashMap<>();
+                        pairDoc.put("pairedAt", System.currentTimeMillis());
+                        firestore.collection("Users").document(myUid)
+                                .collection("pairedHardware").document(hwUid)
+                                .set(pairDoc);
+                    }
+
+                    if (prefs.getBoolean("service_enabled", true)) {
+                        stopSurakshaService();
+                        startSurakshaService();
+                    }
+                    Toast.makeText(this, "Voice keywords & hardware link updated", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void setupServiceSwitch() {

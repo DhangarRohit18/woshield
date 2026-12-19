@@ -44,4 +44,23 @@ public class GeneralSafetyScopeTest {
         assertEquals("DOMESTIC_ABUSE", voiceAi.getThreatCategory("he is abusing me"));
         assertEquals("DOMESTIC_ABUSE", voiceAi.getThreatCategory("she is hurting me"));
     }
+
+    @Test
+    public void surakshaVoiceAi_detectsBullyingHarassmentAndHindiEmergencyPhrases() {
+        SurakshaVoiceAI voiceAi = new SurakshaVoiceAI();
+        assertEquals("BULLYING", voiceAi.getThreatCategory("Please stop bullying me right now"));
+        assertEquals("HARASSMENT", voiceAi.getThreatCategory("Stop harassing me"));
+        assertEquals("THREAT", voiceAi.getThreatCategory("Stop threatening me"));
+        assertEquals("EMERGENCY", voiceAi.getThreatCategory("Mujhe bachao koi"));
+
+        com.example.woshield.voice.VoiceProtectionConfig customCfg =
+                new com.example.woshield.voice.VoiceProtectionConfig(
+                        java.util.Collections.singletonList("code red"),
+                        com.example.woshield.voice.VoiceProtectionConfig.Sensitivity.MEDIUM,
+                        20_000L,
+                        true
+                );
+        SurakshaVoiceAI customVoiceAi = new SurakshaVoiceAI(customCfg);
+        assertEquals("CUSTOM_EMERGENCY", customVoiceAi.getThreatCategory("Whispering code red now"));
+    }
 }

@@ -30,6 +30,11 @@ service cloud.firestore {
       return /databases/$(database)/documents/circle_members/$(ownerUid)/members/$(request.auth.uid);
     }
 
+    function isPairedHardwareOwner(hwUid) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/Users/$(request.auth.uid)/pairedHardware/$(hwUid));
+    }
+
     function isGuardianWith(ownerUid, permField) {
       return isSignedIn()
         && exists(guardianDocPath(ownerUid))
@@ -98,7 +103,7 @@ service cloud.firestore {
       }
 
       match /alerts/{alertId} {
-        allow read: if isOwner(uid) || isGuardianWith(uid, 'canReceiveSosAlerts');
+        allow read: if isOwner(uid) || isGuardianWith(uid, 'canReceiveSosAlerts') || isPairedHardwareOwner(uid);
         allow create: if isOwner(uid) && hasValidCoords(request.resource.data);
         allow update: if (isOwner(uid) && hasValidCoords(request.resource.data))
           || (isGuardianWith(uid, 'canAcknowledgeAlerts')
@@ -112,8 +117,12 @@ service cloud.firestore {
         allow read, write: if isOwner(uid);
       }
 
+      match /pairedHardware/{hwUid} {
+        allow read, write: if isOwner(uid);
+      }
+
       match /hardware/{deviceId} {
-        allow read: if isOwner(uid) || isGuardianWith(uid, 'canViewLiveLocation');
+        allow read: if isOwner(uid) || isGuardianWith(uid, 'canViewLiveLocation') || isPairedHardwareOwner(uid);
         allow create, update: if isOwner(uid)
           && request.resource.data.ownerUid == request.auth.uid
           && request.resource.data.updatedAt is number
@@ -122,7 +131,7 @@ service cloud.firestore {
       }
 
       match /hardwareEvents/{eventId} {
-        allow read: if isOwner(uid) || isGuardianWith(uid, 'canReceiveSosAlerts');
+        allow read: if isOwner(uid) || isGuardianWith(uid, 'canReceiveSosAlerts') || isPairedHardwareOwner(uid);
         allow create, update: if isOwner(uid)
           && request.resource.data.ownerUid == request.auth.uid
           && request.resource.data.eventType is string
@@ -139,7 +148,8 @@ service cloud.firestore {
     match /emergencyAlerts/{alertId} {
       allow read: if isSignedIn()
         && (resource.data.ownerUid == request.auth.uid
-            || isGuardianWith(resource.data.ownerUid, 'canReceiveSosAlerts'));
+            || isGuardianWith(resource.data.ownerUid, 'canReceiveSosAlerts')
+            || isPairedHardwareOwner(resource.data.ownerUid));
       allow create: if isSignedIn()
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.alertId is string
@@ -160,7 +170,7 @@ service cloud.firestore {
     }
 
     match /LiveLocations/{uid} {
-      allow read: if isOwner(uid) || isGuardianWith(uid, 'canViewLiveLocation');
+      allow read: if isOwner(uid) || isGuardianWith(uid, 'canViewLiveLocation') || isPairedHardwareOwner(uid);
       allow create, update: if isOwner(uid) && hasValidCoords(request.resource.data);
       allow delete: if isOwner(uid);
     }

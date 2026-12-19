@@ -12,9 +12,9 @@
 | **Manifest Validation** | `.\gradlew.bat processDebugMainManifest --no-daemon` | **PASSED** | Exit code `0`; `FileProvider`, `WoShieldFirebaseMessagingService`, `BuzzerActivity` (`exported="false"`), foreground service types, and permissions merged cleanly. |
 | **Debug Compilation** | `.\gradlew.bat compileDebugJavaWithJavac --no-daemon` | **PASSED** | Exit code `0`; all 33 Cloud Firestore migrated classes + Room `WoShieldDatabase` compiled cleanly with zero errors. |
 | **AndroidTest Compilation** | `.\gradlew.bat compileDebugAndroidTestJavaWithJavac --no-daemon` | **PASSED** | Exit code `0`. |
-| **JVM Unit Tests** | `.\gradlew.bat testDebugUnitTest --no-daemon` | **PASSED (51/51)** | **51 executed, 0 failed, 0 errors, 0 skipped** across 9 test suites (`app/build/test-results/testDebugUnitTest/TEST-*.xml`). |
+| **JVM Unit Tests** | `.\gradlew.bat testDebugUnitTest --no-daemon` | **PASSED (52/52)** | **52 executed, 0 failed, 0 errors, 0 skipped** across 9 test suites (`app/build/test-results/testDebugUnitTest/TEST-*.xml`). |
 | **Android Lint** | `.\gradlew.bat lintDebug --no-daemon` | **PASSED (0 Errors)** | Exit code `0`; `lint-results-debug.txt`: **`0` errors, `1138` warnings**. |
-| **Firestore Security Rules (Live Emulator)** | `firebase emulators:exec --only firestore --project woshield-48a63 "node ...verify_firestore_rules.js"` | **PASSED (21/21)** | Live `cloud-firestore-emulator` returned `200` on valid owner + passwordless Anonymous Auth SOS/telemetry/events/LiveLocations/guardian-reads/admin-writes and `403` on unauthenticated, cross-user, role-spoof, stranger, non-admin, and invalid-coordinate requests (exit code `0`). |
+| **Firestore Security Rules (Live Emulator)** | `firebase emulators:exec --only firestore --project woshield-48a63 "node ...verify_firestore_rules.js"` | **PASSED (25/25)** | Live `cloud-firestore-emulator` returned `200` on valid owner, passwordless Anonymous Auth, and paired-hardware SOS/telemetry/events/LiveLocations/guardian-reads/admin-writes, and `403` on unauthenticated, cross-user, role-spoof, stranger, non-admin, and invalid-coordinate requests (exit code `0`). |
 | **Cloud Functions & JSON Config Validation** | `node --check functions/index.js` + JSON parse checks | **PASSED** | Exit code `0`; `firebase.json`, `firestore.indexes.json`, `functions/package.json` parsed (`JSON_AND_JS_OK`) and `functions/index.js` syntax valid. |
 | **Pre-Migration Instrumented Room/CSV Suite** | `am instrument -w -r -e class com.example.woshield.WoShieldOutboxInstrumentedTest ...` on `rohits` AVD (`emulator-5554`, prior commit `a4f497d`) | **PASSED (4/4 Pre-Migration)** | Executed prior to Firestore migration (`OK (4 tests)` in `1.686s`); Room schema/DAOs/CSV code unchanged since then, and post-migration `compileDebugAndroidTestJavaWithJavac` passed. Not re-run live on AVD post-migration. |
 
@@ -22,14 +22,14 @@
 
 ## 2. Unit & Emulator Rule Suite Breakdown
 
-### A. JVM Unit Tests (`51 Passed, 0 Failed, 0 Skipped`)
+### A. JVM Unit Tests (`52 Passed, 0 Failed, 0 Skipped`)
 - `SafetyIntelligenceEngineTest`: **14 passed, 0 failed** (`setUp` excluded) — normal transit, explicit SOS priority, explicit assistance, missed check-in escalation, unavailable GPS, stale GPS, poor GPS accuracy filtering, brief jitter vs sustained 3-sample deviation, confirmed detour suppression, grace period, unexpected delay, deduplication, arrival completion.
 - `EmergencyContactValidatorTest`: **7 passed, 0 failed**.
 - `EmergencyMessageFormatterTest`: **6 passed, 0 failed** — number normalization, JSON extraction/deduplication, coordinate bounds, locale-independent GSM-7 ASCII formatting, unavailable GPS handling.
 - `FamilyAndPrivacySecurityTest`: **6 passed, 0 failed** (`permissionValidator_enforcesOwnerAndGranularGuardianPermissions`, `permissionValidator_andCirclePermissions_rejectExpiredGrants`, `sharingSession_transitionsToExpiredWhenDeadlinePasses`, `circleInvitation_validatesPendingAcceptAndExpiry`, `checkInTransitions_areTerminalOnceResolved`, `safetyIntelligence_explicitSosOverridesStaleGpsAndMissedCheckIn`).
 - `EmergencyReliabilityTest`: **6 passed, 0 failed** (`duplicateSuppressor_blocksBurstSamePriority_butNeverBlocksManualSos`, `alertIdGenerator_generatesUniqueFirebaseSafeIds`, `pendingEmergencyEntity_distinguishesSentFromDelivered`, `locationValidator_rejectsZeroOutOfRangeAndNaN`, `meshPacketValidator_verifiesDigest_blocksReplayAndTamperAndRateLimits`, `outboxPayload_containsFirestoreRequiredFields`).
 - `NightShiftAndSafePlaceTest`: **3 passed, 0 failed** (`nightOwlRecord_neverMarksSyntheticOrUnsourcedAsVerified`, `safePlaceAndNearbySafePlace_enforceEvidenceAndExpiryForVerifiedState`, `mathematicalRouter_resolvesExplicitOrMatchedDestination_returnsNullWhenUnknown`).
-- `GeneralSafetyScopeTest`: **3 passed, 0 failed** (`groqSystemPrompt_targetsGeneralPersonsAndUnifiedHelplines`, `groqOfflineHelplines_coversAllEmergencyAndCivicNumbers`, `surakshaVoiceAi_detectsMedicalAssaultAndGeneralEmergencyPhrases`).
+- `GeneralSafetyScopeTest`: **4 passed, 0 failed** (`groqSystemPrompt_targetsGeneralPersonsAndUnifiedHelplines`, `groqOfflineHelplines_coversAllEmergencyAndCivicNumbers`, `surakshaVoiceAi_detectsMedicalAssaultAndGeneralEmergencyPhrases`, `surakshaVoiceAi_detectsBullyingHarassmentAndHindiEmergencyPhrases`).
 - `NearbySeedHelperTest`: **3 passed, 0 failed**.
 - `SessionManagerTest`: **3 passed, 0 failed**.
 
