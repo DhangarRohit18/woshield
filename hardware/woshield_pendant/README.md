@@ -5,7 +5,7 @@ Firmware & wiring guide for **ESP32 DevKit V1 (30-pin or 38-pin ESP-WROOM-32)** 
 - **UART GPS Module** (NEO-6M / Quectel L76K)
 - **SW-420** Digital Vibration Sensor Module
 - **1 Push Button** (Hold `>= 2s` = Immediate SOS; Short Tap = Safe / Cancel 5s pre-alert)
-- Backend: **Cloud Firestore** (`woshield-bc86f`)
+- Backend: **Cloud Firestore** (`woshield-48a63`)
 
 ---
 
@@ -69,7 +69,7 @@ Firmware & wiring guide for **ESP32 DevKit V1 (30-pin or 38-pin ESP-WROOM-32)** 
 
 ---
 
-## 3. Cloud Firestore Data Destinations (`woshield-bc86f`)
+## 3. Cloud Firestore Data Destinations (`woshield-48a63`)
 Every sensor reading and trigger flows directly into **Cloud Firestore**:
 1. **`Users/{uid}/hardware/esp32_pendant`** *(updated every 5 s + on sensor/button events)*:
    - Live `micRms`, `micPeakRms`, `micDistress` (`INMP441`)
@@ -98,6 +98,6 @@ Every sensor reading and trigger flows directly into **Cloud Firestore**:
 
 ## 4. Flashing Instructions (Arduino IDE)
 1. Install **ArduinoJson** (**v7.x**) and **TinyGPSPlus** via **Sketch -> Include Library -> Manage Libraries**.
-2. Copy `secrets.example.h` to `secrets.h` (excluded by `.gitignore`) and fill in `WIFI_SSID`, `WIFI_PASSWORD`, `WOSHIELD_USER_EMAIL`, and `WOSHIELD_USER_PASSWORD` (`FIREBASE_PROJECT_ID = woshield-bc86f` and `FIREBASE_WEB_API_KEY` are already configured from `app/google-services.json`).
+2. Copy `secrets.example.h` to `secrets.h` (excluded by `.gitignore`) and fill in `WIFI_SSID`, `WIFI_PASSWORD`, `WOSHIELD_USER_EMAIL`, and `WOSHIELD_USER_PASSWORD` (`FIREBASE_PROJECT_ID = woshield-48a63` and `FIREBASE_WEB_API_KEY` are already configured for your Firebase project).
 3. Select **Tools -> Board -> esp32 -> DOIT ESP32 DEVKIT V1** (or **ESP32 Dev Module**), upload speed `115200` / `921600`, and click **Upload**.
-4. Ensure Firestore rules (`firestore.rules`) are deployed to `woshield-bc86f`.
+4. Ensure Firestore rules (`firestore.rules`) are deployed to `woshield-48a63`.

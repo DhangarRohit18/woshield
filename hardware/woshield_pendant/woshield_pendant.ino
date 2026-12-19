@@ -1,7 +1,7 @@
 /*
  * WoShield Smart Safety Companion Firmware
  * Target Board: ESP32 DevKit V1 (30-pin or 38-pin ESP-WROOM-32)
- * Target Backend: Cloud Firestore (Project: woshield-bc86f)
+ * Target Backend: Cloud Firestore (Project: woshield-48a63)
  *
  * Connected Peripherals:
  *   1) INMP441 I2S MEMS Microphone   (3.3V, WS=GPIO25, SCK=GPIO26, SD=GPIO33, L/R=GND)

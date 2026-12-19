@@ -61,8 +61,8 @@ Shared `BottomNavController` binds one cohesive navigation bar across all five p
 
 ## Firebase & API Configuration
 
-### Firebase Project Setup (`woshield-bc86f`)
-1. `app/google-services.json` is pinned to Firebase project **`woshield-bc86f`** (`woshield-bc86f.firebasestorage.app`). Enable **Cloud Firestore** (`(default)` database) and **Firebase Authentication** (Email/Password) in the `woshield-bc86f` Firebase Console.
+### Firebase Project Setup (`woshield-48a63`)
+1. `app/google-services.json` is pinned to Firebase project **`woshield-48a63`** (`woshield-48a63.firebasestorage.app`). Enable **Cloud Firestore** (`(default)` database) and **Firebase Authentication** (Email/Password) in the `woshield-48a63` Firebase Console.
 2. Deploy security rules, indexes, and backend functions using Firebase CLI:
    - `firestore.rules` (Cloud Firestore rules with default-deny root, UID ownership, `request.auth.token.admin == true` governance checks, guardian permission verification under `circle_members/{ownerUid}/members/{guardianUid}`, and coordinate bounds validation)
    - `firestore.indexes.json` (composite query indexes for `emergencyAlerts`, `invitations`, `DangerZones`, `communityReports`, `checkIns`, `sharing_sessions`, `privacy_logs`, and `safety_decisions`)
@@ -76,7 +76,7 @@ Add optional configuration properties in `local.properties`:
 ```properties
 sdk.dir=C:\\Users\\<user>\\AppData\\Local\\Android\\Sdk
 MAPS_API_KEY=<your-restricted-android-maps-key>
-AI_PROXY_BASE_URL=https://<region>-woshield-bc86f.cloudfunctions.net/safetyCompanionProxy/
+AI_PROXY_BASE_URL=https://<region>-woshield-48a63.cloudfunctions.net/safetyCompanionProxy/
 # Optional local development keys only (prefer Firebase Cloud Functions proxy in production):
 GROQ_API_KEY=
 OPENAI_API_KEY=
@@ -121,5 +121,5 @@ Full executed results and verification details are documented in [TESTING_REPORT
 
 1. **Physical Hardware Requirements**: Cellular SMS carrier delivery, physical power-button 3-tap triggers while screen-off, hardware accelerometer shake, and real multi-device BLE advertising/Wi-Fi subnet broadcasts require physical Android devices on the same LAN/proximity range and cannot be fully verified without multiple physical phones.
 2. **Offline Mesh Scope**: `OfflineMeshSosManager` supports same-subnet UDP IPv4/multicast broadcast and BLE packet payloads within radio range, not global delay-tolerant mesh routing across unconnected cells.
-3. **Firebase Rules & Cloud Functions Deployment**: Cloud Firestore rules (`firestore.rules`), composite indexes (`firestore.indexes.json`), Storage rules (`storage.rules`), and Cloud Functions (`functions/index.js`) were validated locally; deploying `functions/` requires a configured Firebase Blaze project (`woshield-bc86f`).
+3. **Firebase Rules & Cloud Functions Deployment**: Cloud Firestore rules (`firestore.rules`), composite indexes (`firestore.indexes.json`), Storage rules (`storage.rules`), and Cloud Functions (`functions/index.js`) were validated locally; deploying `functions/` requires a configured Firebase Blaze project (`woshield-48a63`).
 4. **Offline Safe-Haven Dataset Verification**: Bundled CSV records (`assets/nightowl_seed_records.csv`) largely carry `unknown` or `probable` statuses without live hours APIs; unverified entries are intentionally surfaced as `UNVERIFIED` or `PROBABLE` rather than promoted as open/verified.

@@ -6,9 +6,9 @@
 #define WIFI_SSID               "YOUR_WIFI_SSID"
 #define WIFI_PASSWORD           "YOUR_WIFI_PASSWORD"
 
-// Extracted from app/google-services.json (project: woshield-bc86f)
-#define FIREBASE_PROJECT_ID     "woshield-bc86f"
-#define FIREBASE_WEB_API_KEY    "AIzaSyCQYdcZRKw8U9tTaIwWFkmIJWC6sRdGYAM"
+// Active Firebase project: woshield-48a63 (Web SDK apiKey paired with Android google-services.json)
+#define FIREBASE_PROJECT_ID     "woshield-48a63"
+#define FIREBASE_WEB_API_KEY    "AIzaSyBOhrlOmoDfv1eif9qbt9q-cPltK0BX-C0"
 
 // Firebase Auth user account matching your signed-in WoShield Android app user
 // so Firestore security rules (request.auth.uid == ownerUid) authorize uploads.

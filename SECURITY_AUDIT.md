@@ -43,7 +43,7 @@
 
 Before shipping a production release APK from `integration/woshield-unified`:
 1. **Deploy Firebase Security Rules & Cloud Functions**:
-   - Deploy `firestore.rules`, `firestore.indexes.json`, `storage.rules`, and `functions/index.js` (`fanoutSosToFamilyCircle`, `escalateOverdueCheckIns`, `setAdminRole`, `safetyCompanionProxy`) to Firebase project `woshield-bc86f`.
+   - Deploy `firestore.rules`, `firestore.indexes.json`, `storage.rules`, and `functions/index.js` (`fanoutSosToFamilyCircle`, `escalateOverdueCheckIns`, `setAdminRole`, `safetyCompanionProxy`) to Firebase project `woshield-48a63`.
    - Provision initial admin custom claims via Firebase Admin SDK (`{ admin: true }`) rather than editing user role fields directly.
    - Keep `hardware/woshield_pendant/secrets.h` (ESP32 Wi-Fi + user credentials) uncommitted (enforced by `.gitignore`) and configure Firebase ESP32 Root CA verification in hardened production firmware builds.
 2. **Configure Uncommitted Credentials in `local.properties` / Cloud Secrets**:

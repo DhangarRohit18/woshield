@@ -1,13 +1,14 @@
 {
   "project_info": {
-    "project_number": "437436107746",
-    "project_id": "woshield-bc86f",
-    "storage_bucket": "woshield-bc86f.firebasestorage.app"
+    "project_number": "1010304078534",
+    "firebase_url": "https://woshield-48a63-default-rtdb.firebaseio.com",
+    "project_id": "woshield-48a63",
+    "storage_bucket": "woshield-48a63.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:437436107746:android:7943555b90e93e7b66c7bb",
+        "mobilesdk_app_id": "1:1010304078534:android:799d14280ad96b51d0bdc7",
         "android_client_info": {
           "package_name": "com.example.woshield"
         }
@@ -15,7 +16,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyCQYdcZRKw8U9tTaIwWFkmIJWC6sRdGYAM"
+          "current_key": "AIzaSyD21VVKm0hdY49zSBd19HCcW-FnghB9fws"
         }
       ],
       "services": {

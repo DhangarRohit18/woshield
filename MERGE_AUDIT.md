@@ -371,7 +371,7 @@ All 151 identical files remain intact from `origin/main` (and will be refactored
 
 | Audit Decision Item | Final Resolution Executed on `integration/woshield-unified` |
 |---|---|
-| **A1 — Firebase Project & Database** | Retained **`woshield-bc86f`** (`origin/main` `app/google-services.json`, `storage_bucket = woshield-bc86f.firebasestorage.app`) and completed full-stack migration from Realtime Database to **Cloud Firestore** (`firestore.rules`, `firestore.indexes.json`, `firebase.json`, `FIREBASE_SCHEMA.md`, `functions/index.js`, Android BOM `35.1.0` / `firebase-firestore`, and ESP32-S3 companion firmware). |
+| **A1 — Firebase Project & Database** | Originally integrated with `woshield-bc86f` and subsequently connected to active project **`woshield-48a63`** (`app/google-services.json`, `storage_bucket = woshield-48a63.firebasestorage.app`, `.firebaserc`) with full Cloud Firestore support (`firestore.rules`, `firestore.indexes.json`, `firebase.json`, `FIREBASE_SCHEMA.md`, `functions/index.js`, Android BOM `35.1.0` / `firebase-firestore`, and ESP32 hardware firmware). |
 | **A2 — Integration Base** | Created `integration/woshield-unified` directly from `origin/main` (`5c9e7905`); preserved `main` and `empowher-ui-sms-update` untouched without force-push. |
 | **A3 — Logical Commits** | Executed small, descriptive per-phase commits across Phases 1–10 on `integration/woshield-unified`. |
 | **A4 — Demo Seeding & Auth** | Deleted `StaticLoginHelper.java` & `StaticLoginHelperTest.java`; gated `DemoDataSeeder` & debug cards strictly behind `BuildConfig.DEBUG && DemoDataSeeder.isDemoMode(...)`; removed shared Firebase auto-seeding (`NearbySeedHelper.seedIfEmpty` disabled in production). |

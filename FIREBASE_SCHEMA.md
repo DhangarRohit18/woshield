@@ -1,9 +1,9 @@
 # WoShield Unified Cloud Firestore Schema & Security Architecture
 
 ## 1. Selected Firebase Project
-- **Project ID**: `woshield-bc86f` (from `app/google-services.json`, primary WoShield Firebase project).
-- **Storage Bucket**: `woshield-bc86f.firebasestorage.app`.
-- **Database Engine**: **Cloud Firestore** (`(default)` database). Requires enabling Cloud Firestore in `woshield-bc86f` in the Firebase Console and deploying `firestore.rules` + `firestore.indexes.json` (`firebase deploy --only firestore`).
+- **Project ID**: `woshield-48a63` (from `app/google-services.json`, active WoShield Firebase project).
+- **Storage Bucket**: `woshield-48a63.firebasestorage.app`.
+- **Database Engine**: **Cloud Firestore** (`(default)` database). Requires enabling Cloud Firestore in `woshield-48a63` in the Firebase Console and deploying `firestore.rules` + `firestore.indexes.json` (`firebase deploy --only firestore`).
 
 ---
 
