@@ -98,7 +98,7 @@ Every sensor reading and trigger flows directly into **Cloud Firestore**:
 
 ## 4. Flashing Instructions (Arduino IDE — No Email or Password Required)
 1. Install **ArduinoJson** (**v7.x**) and **TinyGPSPlus** via **Sketch -> Include Library -> Manage Libraries**.
-2. Copy `secrets.example.h` to `secrets.h` (excluded by `.gitignore`) and enter **only** `WIFI_SSID` and `WIFI_PASSWORD` (`FIREBASE_PROJECT_ID = woshield-48a63` and `FIREBASE_WEB_API_KEY` are already configured; no user email or password is required).
+2. Wi-Fi (`WIFI_SSID` / `WIFI_PASSWORD`) and Firebase (`woshield-48a63`) constants are defined directly at the top of `woshield_pendant.ino` (no separate `secrets.h` file or user email/password required). See `secrets.example.h` if you prefer splitting credentials later.
 3. Select **Tools -> Board -> esp32 -> DOIT ESP32 DEVKIT V1** (or **ESP32 Dev Module**), upload speed `115200` / `921600`, and click **Upload**.
 4. Authentication behavior:
    - If you deployed `firestore.rules`, enable **Authentication -> Sign-in method -> Anonymous** in Firebase Console (`woshield-48a63`): the ESP32 automatically obtains and persists an anonymous UID in NVS Flash without asking for email or password.

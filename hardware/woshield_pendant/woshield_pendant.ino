@@ -35,7 +35,12 @@
 #include <math.h>
 #include <time.h>
 #include "driver/i2s.h"
-#include "secrets.h"
+
+// ================= WIFI & FIREBASE CONFIG (Project: woshield-48a63) =================
+#define WIFI_SSID               "noname"
+#define WIFI_PASSWORD           "passwordnahiaahe"
+#define FIREBASE_PROJECT_ID     "woshield-48a63"
+#define FIREBASE_WEB_API_KEY    "AIzaSyBOhrlOmoDfv1eif9qbt9q-cPltK0BX-C0"
 
 // ================= PIN DEFINITIONS (ESP32 DevKit V1 30/38-pin safe GPIOs) =================
 static const int PIN_SOS_BUTTON      = 32;  // Push Button -> GND (INPUT_PULLUP; avoid strapping pins)
