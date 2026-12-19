@@ -1,43 +1,87 @@
-# WoShield Smart Safety Pendant — ESP32-S3 + Cloud Firestore
+# WoShield ESP32 DevKit Companion — Connections & Cloud Firestore Setup
 
-Hardware companion firmware matching **WoShield.pdf** (`XIAO ESP32S3` + `L76K GNSS` + `INMP441 I2S Mic` + `402030 LiPo` + `Tactile SOS Button` + `Haptic Vibration Motor`).
+Firmware & wiring guide for **ESP32 DevKit V1 (30-pin or 38-pin ESP-WROOM-32)** connected to:
+- **INMP441** I2S MEMS Microphone
+- **UART GPS Module** (NEO-6M / Quectel L76K)
+- **SW-420** Digital Vibration Sensor Module
+- **1 Push Button** (Hold `>= 2s` = Immediate SOS; Short Tap = Safe / Cancel 5s pre-alert)
+- Backend: **Cloud Firestore** (`woshield-bc86f`)
 
-## 1. Bill of Materials
-| Component | Specification / Notes |
-|---|---|
-| MCU | Seeed Studio **XIAO ESP32S3** (2.4 GHz Wi-Fi / BLE, onboard SGM40567 ~110 mA LiPo charger) |
-| GNSS | **Quectel L76K** (or Quectel L89HA) Multi-GNSS 3.3 V UART module (`9600 bps`) |
-| Microphone | **INMP441** Omnidirectional I2S MEMS Mic (`3.3 V` only) |
-| Battery | `402030` 3.7 V `~250 mAh` LiPo wired to bottom `BAT+` / `BAT-` pads (verify JST/pad polarity before connecting) |
-| SOS Trigger | Tactile momentary switch + internal `INPUT_PULLUP` (`2 s` continuous hold required) |
-| Haptic Alert | Coin vibration motor driven via **NPN / N-MOSFET + 220 Ω gate/base resistor + 1N4148 flyback diode** |
-| Status Indicator | 3 mm LED + `220 Ω` series resistor |
+---
 
-## 2. XIAO ESP32S3 Pin Map & Wiring
-> **Important:** Do **not** wire sensors to **`D2` (`GPIO3`)** — `GPIO3` is a JTAG/boot strapping pin on XIAO ESP32S3.
+## 1. Exact Pin Wiring Table (Safe across 30-pin & 38-pin DevKit V1)
 
-| XIAO Pin | ESP32-S3 GPIO | Connected Module Pin | Electrical / Notes |
-|---|---|---|---|
-| `D0` | `GPIO1` | SOS Tactile Button -> `GND` | Active LOW (`INPUT_PULLUP`) |
-| `D1` | `GPIO2` | Motor Driver Gate/Base (via `220 Ω`) | Motor + **1N4148 flyback diode** across motor leads |
-| `D2` | `GPIO3` | *Unconnected* | Strapping/JTAG pin — leave free |
-| `D3` | `GPIO4` | INMP441 `WS` | I2S Word Select (LRCLK) |
-| `D4` | `GPIO5` | INMP441 `SCK` | I2S Bit Clock (BCLK) |
-| `D5` | `GPIO6` | INMP441 `SD` | I2S Serial Data; tie INMP441 `L/R` -> `GND` |
-| `D6` | `GPIO43` | L76K `RX` | UART1 TX (enable **USB CDC On Boot** in Arduino IDE) |
-| `D7` | `GPIO44` | L76K `TX` | UART1 RX (`9600 bps`) |
-| `D10` | `GPIO9` | Status LED (+) -> `220 Ω` -> `GND` | Illuminates during SOS dispatch |
-| `3V3` / `GND` | Power rails | INMP441 `VDD` & L76K `VCC` / `GND` | Common ground across all boards |
-| `BAT+` / `BAT-` | Bottom pads | 402030 LiPo 3.7 V cell | Charged via USB-C at ~110 mA |
+> **Safety Check:** Every chosen GPIO avoids boot-strapping/flash pins (`GPIO0`, `GPIO2` output-only LED, `GPIO5`, `GPIO12`, `GPIO15`, `GPIO6..11`) and avoids USB UART0 (`GPIO1`/`GPIO3`).
 
-## 3. Cloud Firestore Integration (`woshield-bc86f`)
-1. Copy `secrets.example.h` to `secrets.h` (already listed in `.gitignore`).
-2. Fill in `WIFI_SSID`, `WIFI_PASSWORD`, and your signed-in WoShield email/password (`WOSHIELD_USER_EMAIL` / `WOSHIELD_USER_PASSWORD`). `FIREBASE_PROJECT_ID` (`woshield-bc86f`) and `FIREBASE_WEB_API_KEY` are pre-filled from `app/google-services.json`.
-3. Install Arduino libraries:
-   - **ArduinoJson** (v6.21+ / v7.x)
-   - **TinyGPSPlus**
-4. Set Arduino IDE Board to **XIAO_ESP32S3** with **USB CDC On Boot: Enabled**.
-5. On a 2-second SOS button hold, the pendant:
-   - Authenticates via Firebase Identity Toolkit REST API (`idToken`).
-   - Atomically commits BOTH `emergencyAlerts/{alertId}` (which triggers Cloud Function `fanoutSosToFamilyCircle` + FCM pushes) AND `Users/{uid}/alerts/{alertId}` via Firestore REST `:commit`.
-   - If Wi-Fi is unavailable, stores the SOS event in **ESP32 NVS Flash (`Preferences`)** and retries automatically once Wi-Fi reconnects.
+### A. INMP441 I2S Microphone (**3.3 V ONLY**)
+| INMP441 Pin | ESP32 Pin | Notes |
+|---|---|---|
+| `VDD` | **`3V3`** | **Never connect to `VIN` (5 V)** — 3.3 V max |
+| `GND` | **`GND`** | Common ground |
+| `L/R` | **`GND`** | Selects **Left I2S channel** (must not float!) |
+| `WS` | **`GPIO 25`** | I2S Word Select (`LRCLK`) |
+| `SCK` | **`GPIO 26`** | I2S Bit Clock (`BCLK`) |
+| `SD` | **`GPIO 33`** | I2S Serial Data (`DOUT`) |
+
+### B. UART GPS Module (NEO-6M / Quectel L76K)
+| GPS Pin | ESP32 Pin | Notes |
+|---|---|---|
+| `VCC` | **`VIN`** *(for GY-NEO6MV2 5 V regulator)* or **`3V3`** *(for 3.3 V L76K)* | Check module voltage label first! Signal lines remain 3.3 V TTL |
+| `GND` | **`GND`** | Common ground |
+| `TX` | **`GPIO 16`** (`RX2`) | Crossover: GPS `TX` -> ESP32 `RX2` |
+| `RX` | **`GPIO 17`** (`TX2`) | Crossover: GPS `RX` -> ESP32 `TX2` |
+
+### C. SW-420 Digital Vibration Sensor Module
+| SW-420 Pin | ESP32 Pin | Notes |
+|---|---|---|
+| `VCC` | **`3V3`** | Power at `3V3` so `DO` output stays safe at `3.3 V` |
+| `GND` | **`GND`** | Common ground |
+| `DO` | **`GPIO 27`** | Digital vibration pulse output |
+
+### D. Single Tactile Push Button (No external resistor required)
+| Button Pin | ESP32 Pin | Notes |
+|---|---|---|
+| Terminal 1 | **`GPIO 32`** | Uses internal `INPUT_PULLUP` |
+| Terminal 2 | **`GND`** | Active LOW when pressed |
+
+---
+
+## 2. ASCII Wiring Diagram
+
+```text
+                    +-------------------------------+
+                    |    ESP32 DevKit V1 (30/38p)   |
+                    |                               |
+ INMP441 MIC        |                               |        SW-420 VIBRATION
+   VDD ------------>| 3V3                       3V3 |<------------ VCC
+   GND ------------>| GND                       GND |<------------ GND
+   L/R ---(tie GND) |                           G27 |<------------ DO
+   WS  ------------>| G25                           |
+   SCK ------------>| G26                           |        GPS (NEO-6M / L76K)
+   SD  ------------>| G33                  RX2 (G16)|<------------ TX
+                    |                      TX2 (G17)|------------> RX
+ PUSH BUTTON (1x)   |                   VIN / 3V3*  |------------> VCC (*check module)
+   Pin A ---------->| G32                       GND |------------> GND
+   Pin B ---------->| GND                           |
+                    |                        LED G2 | (Onboard Status LED)
+                    +-------------------------------+
+```
+
+---
+
+## 3. Trigger Behavior & Calibration
+- **Hold Push Button (`>= 2 s`)**: Immediately dispatches `HARDWARE_BUTTON_SOS` to Cloud Firestore (`emergencyAlerts/{alertId}` and `Users/{uid}/alerts/{alertId}`). Never delayed waiting for GPS.
+- **Short Tap (`< 0.8 s`)**:
+  - During the **5-second fast-blinking pre-alert**: cancels false alarms immediately (e.g., accidental drop).
+  - After an SOS was dispatched: updates that alert in `Users/{uid}/alerts/{alertId}` to `status: "RESOLVED"`.
+- **INMP441 + SW-420 Auto Detection**:
+  - Sustained high volume (`MIC_RMS_THRESHOLD = 3200.0` across 4 DMA frames) or severe vibration bursts (`VIB_PULSES_THRESHOLD = 14` edges in 2 s) enters a 5-second cancellable pre-alert before auto-dispatching.
+  - Open Serial Monitor at **`115200` baud** to view live `[Telemetry] MicRMS=... VibPulses=... GPS_Fix=...` every 2 seconds and adjust the SW-420 blue potentiometer or `MIC_RMS_THRESHOLD`.
+
+---
+
+## 4. Flashing Instructions (Arduino IDE)
+1. Install **ArduinoJson** (**v7.x**) and **TinyGPSPlus** via **Sketch -> Include Library -> Manage Libraries**.
+2. Copy `secrets.example.h` to `secrets.h` (excluded by `.gitignore`) and fill in `WIFI_SSID`, `WIFI_PASSWORD`, `WOSHIELD_USER_EMAIL`, and `WOSHIELD_USER_PASSWORD` (`FIREBASE_PROJECT_ID = woshield-bc86f` and `FIREBASE_WEB_API_KEY` are already configured from `app/google-services.json`).
+3. Select **Tools -> Board -> esp32 -> DOIT ESP32 DEVKIT V1** (or **ESP32 Dev Module**), upload speed `115200` / `921600`, and click **Upload**.
+4. Ensure Firestore rules (`firestore.rules`) are deployed to `woshield-bc86f`.
