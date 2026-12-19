@@ -65,11 +65,9 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.CollectionReference;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -102,7 +100,7 @@ public class NightPlanActivity extends AppCompatActivity {
 
     // Data Repositories
     private NightOwlCsvRepository csvRepo;
-    private DatabaseReference dangerZonesRef;
+    private CollectionReference dangerZonesRef;
     private final List<NightSafetyAiModel.LiveHazardPoint> activeHazards = new ArrayList<>();
     private final List<NightSafetyAiModel.LiveSafeHavenPoint> activeHavens = new ArrayList<>();
 
@@ -168,7 +166,7 @@ public class NightPlanActivity extends AppCompatActivity {
 
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
         csvRepo = NightOwlCsvRepository.getInstance(this);
-        dangerZonesRef = FirebaseDatabase.getInstance().getReference("DangerZones");
+        dangerZonesRef = FirebaseFirestore.getInstance().collection("DangerZones");
 
         bindViews();
         setupRoadMapRecyclerView();
@@ -771,56 +769,49 @@ public class NightPlanActivity extends AppCompatActivity {
         }
     }
 
-    // ── Load Real Danger Zones From Firebase ────────────────────────────────────
+    // ── Load Real Danger Zones From Cloud Firestore ─────────────────────────────
     private void loadLiveDangerZones() {
         if (dangerZonesRef == null) return;
-        dangerZonesRef.addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                if (!snapshot.exists()) return;
-                try {
-                    activeHazards.clear();
-                    JSONArray dzArray = new JSONArray();
-                    for (DataSnapshot child : snapshot.getChildren()) {
-                        Double lat = child.child("latitude").getValue(Double.class);
-                        Double lng = child.child("longitude").getValue(Double.class);
-                        String title = child.child("title").getValue(String.class);
-                        String desc = child.child("description").getValue(String.class);
+        dangerZonesRef.get().addOnSuccessListener(snapshot -> {
+            if (snapshot == null || snapshot.isEmpty()) return;
+            try {
+                activeHazards.clear();
+                JSONArray dzArray = new JSONArray();
+                for (DocumentSnapshot child : snapshot.getDocuments()) {
+                    Double lat = child.getDouble("latitude");
+                    Double lng = child.getDouble("longitude");
+                    String title = child.getString("title");
+                    String desc = child.getString("description");
 
-                        if (lat != null && lng != null) {
-                            activeHazards.add(new NightSafetyAiModel.LiveHazardPoint(
-                                    title != null ? title : "Hazard Zone",
-                                    lat, lng, 4.0, 180.0, desc != null ? desc : "Reported night hazard pocket"
-                            ));
+                    if (lat != null && lng != null) {
+                        activeHazards.add(new NightSafetyAiModel.LiveHazardPoint(
+                                title != null ? title : "Hazard Zone",
+                                lat, lng, 4.0, 180.0, desc != null ? desc : "Reported night hazard pocket"
+                        ));
 
-                            JSONObject obj = new JSONObject();
-                            obj.put("name", title != null ? title : "Hazard Zone");
-                            obj.put("lat", lat);
-                            obj.put("lng", lng);
-                            obj.put("radius", 180);
-                            obj.put("score", "HIGH RISK");
-                            obj.put("info", desc != null ? desc : "Reported night hazard pocket");
-                            obj.put("indication", "Reported danger area. WoShield corridor calculation accounts for this proximity zone.");
-                            dzArray.put(obj);
-                        }
+                        JSONObject obj = new JSONObject();
+                        obj.put("name", title != null ? title : "Hazard Zone");
+                        obj.put("lat", lat);
+                        obj.put("lng", lng);
+                        obj.put("radius", 180);
+                        obj.put("score", "HIGH RISK");
+                        obj.put("info", desc != null ? desc : "Reported night hazard pocket");
+                        obj.put("indication", "Reported danger area. WoShield corridor calculation accounts for this proximity zone.");
+                        dzArray.put(obj);
                     }
-
-                    if (dzArray.length() > 0 && webViewLeafletMap != null) {
-                        String js = "if (window.setCustomZones) { window.setCustomZones(" + dzArray.toString() + ", null); }";
-                        webViewLeafletMap.evaluateJavascript(js, null);
-                    }
-
-                    // Recalculate AI model only if a real GPS fix is available
-                    if (hasGpsFix) {
-                        onRealLocationReceived(currentUserLat, currentUserLng);
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Failed parsing Firebase danger zones", e);
                 }
-            }
 
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {}
+                if (dzArray.length() > 0 && webViewLeafletMap != null) {
+                    String js = "if (window.setCustomZones) { window.setCustomZones(" + dzArray.toString() + ", null); }";
+                    webViewLeafletMap.evaluateJavascript(js, null);
+                }
+
+                if (hasGpsFix) {
+                    onRealLocationReceived(currentUserLat, currentUserLng);
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Failed parsing Firestore danger zones", e);
+            }
         });
     }
 

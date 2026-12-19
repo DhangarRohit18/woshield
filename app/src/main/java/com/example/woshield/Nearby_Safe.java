@@ -41,11 +41,9 @@ import com.google.android.gms.maps.model.MarkerOptions;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.CollectionReference;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -79,7 +77,7 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
     private ImageView btnClearSearch;
     private TextView chipAll, chipHospital, chipPolice, chipPharmacy, chipTransit, chipSeedNearby;
 
-    private DatabaseReference dangerZonesRef;
+    private CollectionReference dangerZonesRef;
     private final List<Circle> dangerCircles = new ArrayList<>();
     private final List<Marker> dangerMarkers = new ArrayList<>();
 
@@ -269,46 +267,40 @@ public class Nearby_Safe extends AppCompatActivity implements OnMapReadyCallback
         });
 
         checkLocationPermissionAndFetch();
-        dangerZonesRef = FirebaseDatabase.getInstance().getReference(NearbySeedHelper.NODE_DANGER_ZONES);
+        dangerZonesRef = FirebaseFirestore.getInstance().collection(NearbySeedHelper.NODE_DANGER_ZONES);
         loadFirebaseDangerOverlays();
     }
 
     private void loadFirebaseDangerOverlays() {
         if (dangerZonesRef == null || googleMap == null) return;
-        dangerZonesRef.addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                if (googleMap == null) return;
-                for (Circle c : dangerCircles) c.remove();
-                dangerCircles.clear();
-                for (Marker m : dangerMarkers) m.remove();
-                dangerMarkers.clear();
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    Double lat = ds.child("latitude").getValue(Double.class);
-                    Double lng = ds.child("longitude").getValue(Double.class);
-                    String status = ds.child("status").getValue(String.class);
-                    if (lat == null || lng == null || "rejected".equalsIgnoreCase(status)) continue;
-                    String desc = ds.child("description").getValue(String.class);
-                    LatLng pos = new LatLng(lat, lng);
-                    boolean isPending = "pending".equalsIgnoreCase(status);
-                    dangerCircles.add(googleMap.addCircle(new CircleOptions()
-                            .center(pos)
-                            .radius(100)
-                            .strokeWidth(2f)
-                            .strokeColor(isPending ? 0xFFF57C00 : 0xFFD32F2F)
-                            .fillColor(isPending ? 0x22F57C00 : 0x33E53935)));
-                    Marker m = googleMap.addMarker(new MarkerOptions()
-                            .position(pos)
-                            .title(desc != null ? desc : "Reported Danger Zone")
-                            .snippet(isPending ? "Danger Zone (Pending Review)" : "Danger Zone")
-                            .icon(BitmapDescriptorFactory.defaultMarker(
-                                    isPending ? BitmapDescriptorFactory.HUE_ORANGE : BitmapDescriptorFactory.HUE_RED)));
-                    if (m != null) dangerMarkers.add(m);
-                }
+        dangerZonesRef.get().addOnSuccessListener(snapshot -> {
+            if (googleMap == null || snapshot == null) return;
+            for (Circle c : dangerCircles) c.remove();
+            dangerCircles.clear();
+            for (Marker m : dangerMarkers) m.remove();
+            dangerMarkers.clear();
+            for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                Double lat = ds.getDouble("latitude");
+                Double lng = ds.getDouble("longitude");
+                String status = ds.getString("status");
+                if (lat == null || lng == null || "rejected".equalsIgnoreCase(status)) continue;
+                String desc = ds.getString("description");
+                LatLng pos = new LatLng(lat, lng);
+                boolean isPending = "pending".equalsIgnoreCase(status);
+                dangerCircles.add(googleMap.addCircle(new CircleOptions()
+                        .center(pos)
+                        .radius(100)
+                        .strokeWidth(2f)
+                        .strokeColor(isPending ? 0xFFF57C00 : 0xFFD32F2F)
+                        .fillColor(isPending ? 0x22F57C00 : 0x33E53935)));
+                Marker m = googleMap.addMarker(new MarkerOptions()
+                        .position(pos)
+                        .title(desc != null ? desc : "Reported Danger Zone")
+                        .snippet(isPending ? "Danger Zone (Pending Review)" : "Danger Zone")
+                        .icon(BitmapDescriptorFactory.defaultMarker(
+                                isPending ? BitmapDescriptorFactory.HUE_ORANGE : BitmapDescriptorFactory.HUE_RED)));
+                if (m != null) dangerMarkers.add(m);
             }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {}
         });
     }
 

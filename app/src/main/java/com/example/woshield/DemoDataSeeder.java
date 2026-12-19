@@ -13,8 +13,9 @@ import androidx.annotation.Nullable;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.firestore.CollectionReference;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.SetOptions;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -80,7 +81,7 @@ public class DemoDataSeeder {
         FirebaseUser currentUser = auth.getCurrentUser();
         String activeUid = (currentUser != null) ? currentUser.getUid() : DEMO_UID;
 
-        DatabaseReference rootRef = FirebaseDatabase.getInstance().getReference();
+        FirebaseFirestore firestore = FirebaseFirestore.getInstance();
 
         // Seed for active user and also standard demo user ID
         List<String> targetUids = new ArrayList<>();
@@ -90,19 +91,19 @@ public class DemoDataSeeder {
         }
 
         for (String uid : targetUids) {
-            seedUserData(rootRef, uid);
-            seedRoutines(rootRef, uid);
-            seedSafePlaces(rootRef, uid);
-            seedCheckIns(rootRef, uid);
-            seedSharingSessions(rootRef, uid);
-            seedFamilyWards(rootRef, uid);
-            seedFamilyAlerts(rootRef, uid);
-            seedSosLogs(rootRef, uid);
+            seedUserData(firestore, uid);
+            seedRoutines(firestore, uid);
+            seedSafePlaces(firestore, uid);
+            seedCheckIns(firestore, uid);
+            seedSharingSessions(firestore, uid);
+            seedFamilyWards(firestore, uid);
+            seedFamilyAlerts(firestore, uid);
+            seedSosLogs(firestore, uid);
         }
 
-        // Global nodes: LiveLocations & DangerZones
-        seedWardLiveLocations(rootRef);
-        seedAdminDangerZones(rootRef);
+        // Global collections: LiveLocations & DangerZones
+        seedWardLiveLocations(firestore);
+        seedAdminDangerZones(firestore);
 
         Log.d(TAG, "All interconnected demo datasets seeded successfully at 18°27'44.1\"N 73°51'53.9\"E!");
         if (showToast) {
@@ -149,7 +150,7 @@ public class DemoDataSeeder {
         }
     }
 
-    private static void seedUserData(DatabaseReference rootRef, String uid) {
+    private static void seedUserData(FirebaseFirestore db, String uid) {
         Map<String, Object> userMap = new HashMap<>();
         userMap.put("name", "Ananya Sharma");
         userMap.put("email", "ananya.sharma@woshield.org");
@@ -159,11 +160,11 @@ public class DemoDataSeeder {
         userMap.put("batteryPercent", 94);
         userMap.put("lastUpdated", System.currentTimeMillis());
 
-        rootRef.child("Users").child(uid).updateChildren(userMap);
+        db.collection("Users").document(uid).set(userMap, SetOptions.merge());
     }
 
-    private static void seedRoutines(DatabaseReference rootRef, String uid) {
-        DatabaseReference routinesRef = rootRef.child("Users").child(uid).child("routines");
+    private static void seedRoutines(FirebaseFirestore db, String uid) {
+        CollectionReference routinesRef = db.collection("Users").document(uid).collection("routines");
 
         // Routine 1: Daily evening commute centered on user coordinates
         Routine r1 = new Routine(
@@ -203,12 +204,12 @@ public class DemoDataSeeder {
                 true
         );
 
-        routinesRef.child(r1.getId()).setValue(r1);
-        routinesRef.child(r2.getId()).setValue(r2);
+        routinesRef.document(r1.getId()).set(r1);
+        routinesRef.document(r2.getId()).set(r2);
     }
 
-    private static void seedSafePlaces(DatabaseReference rootRef, String uid) {
-        DatabaseReference placesRef = rootRef.child("Users").child(uid).child("safePlaces");
+    private static void seedSafePlaces(FirebaseFirestore db, String uid) {
+        CollectionReference placesRef = db.collection("Users").document(uid).collection("safePlaces");
 
         // Primary Safe Place at EXACT coordinates: 18°27'44.1"N 73°51'53.9"E
         SafePlace p1 = new SafePlace(
@@ -252,13 +253,13 @@ public class DemoDataSeeder {
                 true
         );
 
-        placesRef.child(p1.getId()).setValue(p1);
-        placesRef.child(p2.getId()).setValue(p2);
-        placesRef.child(p3.getId()).setValue(p3);
+        placesRef.document(p1.getId()).set(p1);
+        placesRef.document(p2.getId()).set(p2);
+        placesRef.document(p3.getId()).set(p3);
     }
 
-    private static void seedCheckIns(DatabaseReference rootRef, String uid) {
-        DatabaseReference checkInsRef = rootRef.child("Users").child(uid).child("checkIns");
+    private static void seedCheckIns(FirebaseFirestore db, String uid) {
+        CollectionReference checkInsRef = db.collection("Users").document(uid).collection("checkIns");
 
         long now = System.currentTimeMillis();
 
@@ -291,12 +292,12 @@ public class DemoDataSeeder {
         c2.setLatitude(18.45750);
         c2.setLongitude(73.86220);
 
-        checkInsRef.child(c1.getCheckInId()).setValue(c1);
-        checkInsRef.child(c2.getCheckInId()).setValue(c2);
+        checkInsRef.document(c1.getCheckInId()).set(c1);
+        checkInsRef.document(c2.getCheckInId()).set(c2);
     }
 
-    private static void seedSharingSessions(DatabaseReference rootRef, String uid) {
-        DatabaseReference sessionsRef = rootRef.child("Users").child(uid).child("sharing_sessions");
+    private static void seedSharingSessions(FirebaseFirestore db, String uid) {
+        CollectionReference sessionsRef = db.collection("Users").document(uid).collection("sharing_sessions");
 
         long now = System.currentTimeMillis();
 
@@ -318,12 +319,12 @@ public class DemoDataSeeder {
                 now + 24 * 3600 * 1000L
         );
 
-        sessionsRef.child(s1.getSessionId()).setValue(s1);
-        sessionsRef.child(s2.getSessionId()).setValue(s2);
+        sessionsRef.document(s1.getSessionId()).set(s1);
+        sessionsRef.document(s2.getSessionId()).set(s2);
     }
 
-    private static void seedFamilyWards(DatabaseReference rootRef, String uid) {
-        DatabaseReference wardsRef = rootRef.child("user_wards").child(uid);
+    private static void seedFamilyWards(FirebaseFirestore db, String uid) {
+        CollectionReference wardsRef = db.collection("user_wards").document(uid).collection("wards");
 
         CirclePermissions perms = new CirclePermissions(true, true, true, true, true, true, true, 0);
 
@@ -378,13 +379,13 @@ public class DemoDataSeeder {
         m3.setLocationTimestamp(System.currentTimeMillis() - 600000L);
         m3.setSharingActive(true);
 
-        wardsRef.child(m1.getUid()).setValue(m1);
-        wardsRef.child(m2.getUid()).setValue(m2);
-        wardsRef.child(m3.getUid()).setValue(m3);
+        wardsRef.document(m1.getUid()).set(m1);
+        wardsRef.document(m2.getUid()).set(m2);
+        wardsRef.document(m3.getUid()).set(m3);
     }
 
-    private static void seedWardLiveLocations(DatabaseReference rootRef) {
-        DatabaseReference locRef = rootRef.child("LiveLocations");
+    private static void seedWardLiveLocations(FirebaseFirestore db) {
+        CollectionReference locRef = db.collection("LiveLocations");
 
         Map<String, Object> l1 = new HashMap<>();
         l1.put("latitude", 18.46080);
@@ -413,13 +414,13 @@ public class DemoDataSeeder {
         l3.put("speed", 0.0);
         l3.put("timestamp", System.currentTimeMillis() - 600000L);
 
-        locRef.child("ward_priya_sharma").setValue(l1);
-        locRef.child("ward_rajesh_sharma").setValue(l2);
-        locRef.child("ward_sunita_sharma").setValue(l3);
+        locRef.document("ward_priya_sharma").set(l1);
+        locRef.document("ward_rajesh_sharma").set(l2);
+        locRef.document("ward_sunita_sharma").set(l3);
     }
 
-    private static void seedFamilyAlerts(DatabaseReference rootRef, String uid) {
-        DatabaseReference alertsRef = rootRef.child("family_alerts").child(uid);
+    private static void seedFamilyAlerts(FirebaseFirestore db, String uid) {
+        CollectionReference alertsRef = db.collection("Users").document(uid).collection("alerts");
 
         FamilyAlert fa1 = new FamilyAlert(
                 "fa_01",
@@ -443,11 +444,11 @@ public class DemoDataSeeder {
                 ""
         );
 
-        alertsRef.child(fa1.getAlertId()).setValue(fa1);
-        alertsRef.child(fa2.getAlertId()).setValue(fa2);
+        alertsRef.document(fa1.getAlertId()).set(fa1);
+        alertsRef.document(fa2.getAlertId()).set(fa2);
     }
 
-    private static void seedSosLogs(DatabaseReference rootRef, String uid) {
+    private static void seedSosLogs(FirebaseFirestore db, String uid) {
         SOSLog log1 = new SOSLog(
                 String.valueOf(System.currentTimeMillis() - 15 * 60 * 1000L),
                 "Routine Checkpoint Completed Safely (18°27'44.1\"N 73°51'53.9\"E)",
@@ -455,6 +456,7 @@ public class DemoDataSeeder {
                 USER_LON,
                 ""
         );
+        log1.userId = uid;
 
         SOSLog log2 = new SOSLog(
                 String.valueOf(System.currentTimeMillis() - 24 * 3600 * 1000L),
@@ -463,16 +465,32 @@ public class DemoDataSeeder {
                 73.86310,
                 ""
         );
+        log2.userId = uid;
 
-        rootRef.child("alerts").child(uid).push().setValue(log1);
-        rootRef.child("alerts").child(uid).push().setValue(log2);
+        db.collection("Users").document(uid).collection("alerts").document("demo_sos_1").set(log1);
+        db.collection("Users").document(uid).collection("alerts").document("demo_sos_2").set(log2);
 
-        rootRef.child("emergency_logs").push().setValue(log1);
-        rootRef.child("emergency_logs").push().setValue(log2);
+        Map<String, Object> eLog1 = new HashMap<>();
+        eLog1.put("ownerUid", uid);
+        eLog1.put("alertId", log1.alertId);
+        eLog1.put("status", log1.status);
+        eLog1.put("latitude", log1.latitude);
+        eLog1.put("longitude", log1.longitude);
+        eLog1.put("timestamp", log1.timestampEpoch);
+        db.collection("emergency_logs").document("demo_elog_" + uid + "_1").set(eLog1);
+
+        Map<String, Object> eLog2 = new HashMap<>();
+        eLog2.put("ownerUid", uid);
+        eLog2.put("alertId", log2.alertId);
+        eLog2.put("status", log2.status);
+        eLog2.put("latitude", log2.latitude);
+        eLog2.put("longitude", log2.longitude);
+        eLog2.put("timestamp", log2.timestampEpoch);
+        db.collection("emergency_logs").document("demo_elog_" + uid + "_2").set(eLog2);
     }
 
-    private static void seedAdminDangerZones(DatabaseReference rootRef) {
-        DatabaseReference dzRef = rootRef.child("DangerZones");
+    private static void seedAdminDangerZones(FirebaseFirestore db) {
+        CollectionReference dzRef = db.collection("DangerZones");
 
         // Danger Zone 1: ~250m from user's coordinates (Pending Review)
         Dataholder dz1 = new Dataholder(
@@ -504,9 +522,9 @@ public class DemoDataSeeder {
         );
         dz3.setStatus("approved");
 
-        dzRef.child("zone_demo_01").setValue(dz1);
-        dzRef.child("zone_demo_02").setValue(dz2);
-        dzRef.child("zone_demo_03").setValue(dz3);
+        dzRef.document("zone_demo_01").set(dz1);
+        dzRef.document("zone_demo_02").set(dz2);
+        dzRef.document("zone_demo_03").set(dz3);
     }
 
     /**

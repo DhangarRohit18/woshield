@@ -8,20 +8,22 @@ import androidx.annotation.Nullable;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.Query;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.CollectionReference;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.Query;
+import com.google.firebase.firestore.WriteBatch;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Repository for managing Privacy Center state:
+ * Repository for managing Privacy Center state in Cloud Firestore:
  * - Temporary sharing sessions (create, review, revoke, expire)
  * - Per-member granular permissions update
  * - Privacy activity audit logging
@@ -30,14 +32,16 @@ import java.util.List;
 public class PrivacyRepository {
     private static final String TAG = "PrivacyRepository";
 
-    private static final String NODE_USERS = "Users";
-    private static final String NODE_SHARING_SESSIONS = "sharing_sessions";
-    private static final String NODE_PRIVACY_LOGS = "privacy_logs";
-    private static final String NODE_CIRCLE_MEMBERS = "circle_members";
-    private static final String NODE_USER_WARDS = "user_wards";
-    private static final String NODE_LIVE_LOCATIONS = "LiveLocations";
+    private static final String COLLECTION_USERS = "Users";
+    private static final String COLLECTION_SHARING_SESSIONS = "sharing_sessions";
+    private static final String COLLECTION_PRIVACY_LOGS = "privacy_logs";
+    private static final String COLLECTION_CIRCLE_MEMBERS = "circle_members";
+    private static final String SUBCOLLECTION_MEMBERS = "members";
+    private static final String COLLECTION_USER_WARDS = "user_wards";
+    private static final String SUBCOLLECTION_WARDS = "wards";
+    private static final String COLLECTION_LIVE_LOCATIONS = "LiveLocations";
 
-    private final DatabaseReference rootRef;
+    private final FirebaseFirestore firestore;
     private final FirebaseAuth auth;
 
     public interface PrivacyCallback<T> {
@@ -46,7 +50,7 @@ public class PrivacyRepository {
     }
 
     public PrivacyRepository() {
-        this.rootRef = FirebaseDatabase.getInstance().getReference();
+        this.firestore = FirebaseFirestore.getInstance();
         this.auth = FirebaseAuth.getInstance();
     }
 
@@ -67,8 +71,9 @@ public class PrivacyRepository {
         String uid = getCurrentUserId();
         if (uid == null) return;
 
-        DatabaseReference logRef = rootRef.child(NODE_USERS).child(uid).child(NODE_PRIVACY_LOGS).push();
-        String logId = logRef.getKey();
+        CollectionReference logsRef = firestore.collection(COLLECTION_USERS).document(uid).collection(COLLECTION_PRIVACY_LOGS);
+        DocumentReference logDoc = logsRef.document();
+        String logId = logDoc.getId();
 
         PrivacyActivityLog event = new PrivacyActivityLog(
                 logId,
@@ -79,7 +84,7 @@ public class PrivacyRepository {
                 severity
         );
 
-        logRef.setValue(event).addOnFailureListener(e -> Log.w(TAG, "Failed logging privacy event", e));
+        logDoc.set(event).addOnFailureListener(e -> Log.w(TAG, "Failed logging privacy event", e));
     }
 
     public void getPrivacyLogs(@NonNull PrivacyCallback<List<PrivacyActivityLog>> callback) {
@@ -89,26 +94,21 @@ public class PrivacyRepository {
             return;
         }
 
-        Query query = rootRef.child(NODE_USERS).child(uid).child(NODE_PRIVACY_LOGS).limitToLast(50);
-        query.addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                List<PrivacyActivityLog> list = new ArrayList<>();
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    PrivacyActivityLog item = ds.getValue(PrivacyActivityLog.class);
-                    if (item != null) {
-                        list.add(item);
+        firestore.collection(COLLECTION_USERS).document(uid).collection(COLLECTION_PRIVACY_LOGS)
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .limit(50)
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    List<PrivacyActivityLog> list = new ArrayList<>();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        PrivacyActivityLog item = ds.toObject(PrivacyActivityLog.class);
+                        if (item != null) {
+                            list.add(item);
+                        }
                     }
-                }
-                Collections.reverse(list); // Newest first
-                callback.onSuccess(list);
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                callback.onError(error.getMessage());
-            }
-        });
+                    callback.onSuccess(list);
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     // =========================================================
@@ -126,8 +126,9 @@ public class PrivacyRepository {
             return;
         }
 
-        DatabaseReference sessionsRef = rootRef.child(NODE_USERS).child(uid).child(NODE_SHARING_SESSIONS);
-        String sessionId = sessionsRef.push().getKey();
+        CollectionReference sessionsRef = firestore.collection(COLLECTION_USERS).document(uid)
+                .collection(COLLECTION_SHARING_SESSIONS);
+        String sessionId = sessionsRef.document().getId();
         long expiresAt = durationMillis > 0 ? System.currentTimeMillis() + durationMillis : 0;
 
         SharingSession session = new SharingSession(
@@ -139,7 +140,7 @@ public class PrivacyRepository {
                 expiresAt
         );
 
-        sessionsRef.child(sessionId).setValue(session)
+        sessionsRef.document(sessionId).set(session)
                 .addOnSuccessListener(aVoid -> {
                     logPrivacyEvent(
                             PrivacyActivityLog.TYPE_SHARING_STARTED,
@@ -159,11 +160,15 @@ public class PrivacyRepository {
             return;
         }
 
-        DatabaseReference sessionRef = rootRef.child(NODE_USERS).child(uid).child(NODE_SHARING_SESSIONS).child(sessionId);
-        sessionRef.child("status").setValue(SharingSession.STATUS_REVOKED);
-        sessionRef.child("revokedAt").setValue(System.currentTimeMillis())
+        DocumentReference sessionRef = firestore.collection(COLLECTION_USERS).document(uid)
+                .collection(COLLECTION_SHARING_SESSIONS).document(sessionId);
+
+        Map<String, Object> updates = new HashMap<>();
+        updates.put("status", SharingSession.STATUS_REVOKED);
+        updates.put("revokedAt", System.currentTimeMillis());
+
+        sessionRef.update(updates)
                 .addOnSuccessListener(aVoid -> {
-                    // Check if other active sessions remain; if none, clear LiveLocations
                     checkAndClearLiveLocationIfNoActiveSessions(uid);
 
                     logPrivacyEvent(
@@ -184,36 +189,36 @@ public class PrivacyRepository {
             return;
         }
 
-        DatabaseReference sessionsRef = rootRef.child(NODE_USERS).child(uid).child(NODE_SHARING_SESSIONS);
-        sessionsRef.addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                long now = System.currentTimeMillis();
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    String status = ds.child("status").getValue(String.class);
-                    if (SharingSession.STATUS_ACTIVE.equals(status)) {
-                        ds.getRef().child("status").setValue(SharingSession.STATUS_REVOKED);
-                        ds.getRef().child("revokedAt").setValue(now);
+        CollectionReference sessionsRef = firestore.collection(COLLECTION_USERS).document(uid)
+                .collection(COLLECTION_SHARING_SESSIONS);
+        sessionsRef.get()
+                .addOnSuccessListener(snapshot -> {
+                    long now = System.currentTimeMillis();
+                    WriteBatch batch = firestore.batch();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        String status = ds.getString("status");
+                        if (SharingSession.STATUS_ACTIVE.equals(status)) {
+                            Map<String, Object> updates = new HashMap<>();
+                            updates.put("status", SharingSession.STATUS_REVOKED);
+                            updates.put("revokedAt", now);
+                            batch.update(ds.getReference(), updates);
+                        }
                     }
-                }
+                    batch.delete(firestore.collection(COLLECTION_LIVE_LOCATIONS).document(uid));
 
-                // Invalidate LiveLocations node immediately
-                rootRef.child(NODE_LIVE_LOCATIONS).child(uid).removeValue();
-
-                logPrivacyEvent(
-                        PrivacyActivityLog.TYPE_SHARING_REVOKED,
-                        "All Location Sharing Stopped",
-                        "User explicitly terminated all active sharing sessions.",
-                        PrivacyActivityLog.SEVERITY_SECURITY
-                );
-                callback.onSuccess(null);
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                callback.onError(error.getMessage());
-            }
-        });
+                    batch.commit()
+                            .addOnSuccessListener(unused -> {
+                                logPrivacyEvent(
+                                        PrivacyActivityLog.TYPE_SHARING_REVOKED,
+                                        "All Location Sharing Stopped",
+                                        "User explicitly terminated all active sharing sessions.",
+                                        PrivacyActivityLog.SEVERITY_SECURITY
+                                );
+                                callback.onSuccess(null);
+                            })
+                            .addOnFailureListener(e -> callback.onError(e.getMessage()));
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     public void getSharingSessions(@NonNull PrivacyCallback<List<SharingSession>> callback) {
@@ -223,48 +228,37 @@ public class PrivacyRepository {
             return;
         }
 
-        rootRef.child(NODE_USERS).child(uid).child(NODE_SHARING_SESSIONS)
-                .addListenerForSingleValueEvent(new ValueEventListener() {
-                    @Override
-                    public void onDataChange(@NonNull DataSnapshot snapshot) {
-                        List<SharingSession> sessions = new ArrayList<>();
-                        for (DataSnapshot ds : snapshot.getChildren()) {
-                            SharingSession item = ds.getValue(SharingSession.class);
-                            if (item != null) {
-                                sessions.add(item);
-                            }
+        firestore.collection(COLLECTION_USERS).document(uid).collection(COLLECTION_SHARING_SESSIONS).get()
+                .addOnSuccessListener(snapshot -> {
+                    List<SharingSession> sessions = new ArrayList<>();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        SharingSession item = ds.toObject(SharingSession.class);
+                        if (item != null) {
+                            sessions.add(item);
                         }
-                        Collections.reverse(sessions);
-                        callback.onSuccess(sessions);
                     }
-
-                    @Override
-                    public void onCancelled(@NonNull DatabaseError error) {
-                        callback.onError(error.getMessage());
-                    }
-                });
+                    Collections.reverse(sessions);
+                    callback.onSuccess(sessions);
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     private void checkAndClearLiveLocationIfNoActiveSessions(String uid) {
-        rootRef.child(NODE_USERS).child(uid).child(NODE_SHARING_SESSIONS)
-                .addListenerForSingleValueEvent(new ValueEventListener() {
-                    @Override
-                    public void onDataChange(@NonNull DataSnapshot snapshot) {
-                        boolean anyActive = false;
-                        for (DataSnapshot ds : snapshot.getChildren()) {
-                            SharingSession s = ds.getValue(SharingSession.class);
-                            if (s != null && s.isActive()) {
-                                anyActive = true;
-                                break;
-                            }
-                        }
-                        if (!anyActive) {
-                            rootRef.child(NODE_LIVE_LOCATIONS).child(uid).removeValue();
+        firestore.collection(COLLECTION_USERS).document(uid).collection(COLLECTION_SHARING_SESSIONS)
+                .whereEqualTo("status", SharingSession.STATUS_ACTIVE)
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    boolean anyActive = false;
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        SharingSession s = ds.toObject(SharingSession.class);
+                        if (s != null && s.isActive()) {
+                            anyActive = true;
+                            break;
                         }
                     }
-
-                    @Override
-                    public void onCancelled(@NonNull DatabaseError error) {}
+                    if (!anyActive) {
+                        firestore.collection(COLLECTION_LIVE_LOCATIONS).document(uid).delete();
+                    }
                 });
     }
 
@@ -282,12 +276,14 @@ public class PrivacyRepository {
             return;
         }
 
-        // 1. Update in circle_members/{myUid}/{memberUid}/permissions
-        rootRef.child(NODE_CIRCLE_MEMBERS).child(myUid).child(memberUid).child("permissions").setValue(permissions)
-                .addOnSuccessListener(aVoid -> {
-                    // 2. Reflect in user_wards/{memberUid}/{myUid}/permissions
-                    rootRef.child(NODE_USER_WARDS).child(memberUid).child(myUid).child("permissions").setValue(permissions);
+        WriteBatch batch = firestore.batch();
+        batch.update(firestore.collection(COLLECTION_CIRCLE_MEMBERS).document(myUid)
+                .collection(SUBCOLLECTION_MEMBERS).document(memberUid), "permissions", permissions);
+        batch.update(firestore.collection(COLLECTION_USER_WARDS).document(memberUid)
+                .collection(SUBCOLLECTION_WARDS).document(myUid), "permissions", permissions);
 
+        batch.commit()
+                .addOnSuccessListener(aVoid -> {
                     logPrivacyEvent(
                             PrivacyActivityLog.TYPE_PERMISSION_CHANGED,
                             "Permissions Updated",
@@ -306,24 +302,18 @@ public class PrivacyRepository {
             return;
         }
 
-        rootRef.child(NODE_CIRCLE_MEMBERS).child(myUid).addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                List<FamilyMember> members = new ArrayList<>();
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    FamilyMember member = ds.getValue(FamilyMember.class);
-                    if (member != null) {
-                        members.add(member);
+        firestore.collection(COLLECTION_CIRCLE_MEMBERS).document(myUid).collection(SUBCOLLECTION_MEMBERS).get()
+                .addOnSuccessListener(snapshot -> {
+                    List<FamilyMember> members = new ArrayList<>();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        FamilyMember member = ds.toObject(FamilyMember.class);
+                        if (member != null) {
+                            members.add(member);
+                        }
                     }
-                }
-                callback.onSuccess(members);
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                callback.onError(error.getMessage());
-            }
-        });
+                    callback.onSuccess(members);
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     // =========================================================
@@ -384,34 +374,35 @@ public class PrivacyRepository {
             return;
         }
 
-        DatabaseReference ref = rootRef.child(NODE_USERS).child(uid).child(NODE_SHARING_SESSIONS);
-        ref.addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                int removed = 0;
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    SharingSession s = ds.getValue(SharingSession.class);
-                    if (s != null && (!SharingSession.STATUS_ACTIVE.equals(s.getStatus()) || s.isExpired())) {
-                        ds.getRef().removeValue();
-                        removed++;
+        firestore.collection(COLLECTION_USERS).document(uid).collection(COLLECTION_SHARING_SESSIONS).get()
+                .addOnSuccessListener(snapshot -> {
+                    WriteBatch batch = firestore.batch();
+                    int removed = 0;
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        SharingSession s = ds.toObject(SharingSession.class);
+                        if (s != null && (!SharingSession.STATUS_ACTIVE.equals(s.getStatus()) || s.isExpired())) {
+                            batch.delete(ds.getReference());
+                            removed++;
+                        }
                     }
-                }
-                if (removed > 0) {
-                    logPrivacyEvent(
-                            PrivacyActivityLog.TYPE_DATA_PURGED,
-                            "Expired Sessions Purged",
-                            "Purged " + removed + " expired sharing session records.",
-                            PrivacyActivityLog.SEVERITY_INFO
-                    );
-                }
-                callback.onSuccess(removed);
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                callback.onError(error.getMessage());
-            }
-        });
+                    final int finalRemoved = removed;
+                    if (finalRemoved == 0) {
+                        callback.onSuccess(0);
+                        return;
+                    }
+                    batch.commit()
+                            .addOnSuccessListener(unused -> {
+                                logPrivacyEvent(
+                                        PrivacyActivityLog.TYPE_DATA_PURGED,
+                                        "Expired Sessions Purged",
+                                        "Purged " + finalRemoved + " expired sharing session records.",
+                                        PrivacyActivityLog.SEVERITY_INFO
+                                );
+                                callback.onSuccess(finalRemoved);
+                            })
+                            .addOnFailureListener(e -> callback.onError(e.getMessage()));
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     /**
@@ -424,8 +415,18 @@ public class PrivacyRepository {
             return;
         }
 
-        rootRef.child(NODE_USERS).child(uid).child(NODE_PRIVACY_LOGS).removeValue()
-                .addOnSuccessListener(aVoid -> callback.onSuccess(null))
+        firestore.collection(COLLECTION_USERS).document(uid).collection(COLLECTION_PRIVACY_LOGS)
+                .limit(200)
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    WriteBatch batch = firestore.batch();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        batch.delete(ds.getReference());
+                    }
+                    batch.commit()
+                            .addOnSuccessListener(aVoid -> callback.onSuccess(null))
+                            .addOnFailureListener(e -> callback.onError(e.getMessage()));
+                })
                 .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 }

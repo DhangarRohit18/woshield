@@ -7,15 +7,11 @@ import androidx.annotation.Nullable;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.FirebaseFirestore;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Repository for querying, managing, and acknowledging safety alerts in the Family Dashboard.
@@ -23,7 +19,7 @@ import java.util.List;
 public class FamilyAlertRepository {
     private static final String TAG = "FamilyAlertRepo";
 
-    private final DatabaseReference rootRef;
+    private final FirebaseFirestore firestore;
     private final FirebaseAuth auth;
 
     public interface AlertCallback<T> {
@@ -32,12 +28,12 @@ public class FamilyAlertRepository {
     }
 
     public FamilyAlertRepository() {
-        this.rootRef = FirebaseDatabase.getInstance().getReference();
+        this.firestore = FirebaseFirestore.getInstance();
         this.auth = FirebaseAuth.getInstance();
     }
 
     /**
-     * Acknowledges an active alert, recording the family member's identity and timestamp.
+     * Acknowledges an active alert atomically, recording the family member's identity and timestamp.
      */
     public void acknowledgeAlert(@NonNull String wardUid,
                                  @NonNull String alertId,
@@ -48,12 +44,18 @@ public class FamilyAlertRepository {
                 ? currentUser.getDisplayName() : currentUser.getEmail())
                 : "Family Member";
 
-        DatabaseReference alertRef = rootRef.child("alerts").child(wardUid).child(alertId);
+        DocumentReference alertRef = firestore.collection("Users")
+                .document(wardUid)
+                .collection("alerts")
+                .document(alertId);
         long now = System.currentTimeMillis();
 
-        alertRef.child("status").setValue(FamilyAlert.STATUS_ACKNOWLEDGED);
-        alertRef.child("acknowledgedAt").setValue(now);
-        alertRef.child("acknowledgedBy").setValue(ackBy)
+        Map<String, Object> updates = new HashMap<>();
+        updates.put("status", FamilyAlert.STATUS_ACKNOWLEDGED);
+        updates.put("acknowledgedAt", now);
+        updates.put("acknowledgedBy", ackBy != null ? ackBy : "Family Member");
+
+        alertRef.update(updates)
                 .addOnSuccessListener(aVoid -> {
                     Log.d(TAG, "Alert acknowledged: " + alertId + " by " + ackBy);
                     if (callback != null) callback.onSuccess(null);
@@ -65,14 +67,21 @@ public class FamilyAlertRepository {
     }
 
     /**
-     * Resolves an alert.
+     * Resolves an alert atomically.
      */
     public void resolveAlert(@NonNull String wardUid,
                              @NonNull String alertId,
                              @Nullable AlertCallback<Void> callback) {
-        DatabaseReference alertRef = rootRef.child("alerts").child(wardUid).child(alertId);
-        alertRef.child("status").setValue(FamilyAlert.STATUS_RESOLVED);
-        alertRef.child("resolvedAt").setValue(System.currentTimeMillis())
+        DocumentReference alertRef = firestore.collection("Users")
+                .document(wardUid)
+                .collection("alerts")
+                .document(alertId);
+
+        Map<String, Object> updates = new HashMap<>();
+        updates.put("status", FamilyAlert.STATUS_RESOLVED);
+        updates.put("resolvedAt", System.currentTimeMillis());
+
+        alertRef.update(updates)
                 .addOnSuccessListener(aVoid -> {
                     if (callback != null) callback.onSuccess(null);
                 })

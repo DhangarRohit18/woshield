@@ -8,11 +8,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.google.android.gms.location.FusedLocationProviderClient;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.SetOptions;
+import com.google.firebase.firestore.WriteBatch;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -21,7 +19,7 @@ import java.util.Map;
 
 /**
  * Generates and seeds nearby SafePlaces and DangerZones around the user's current coordinates
- * in Firebase Realtime Database.
+ * in Cloud Firestore.
  */
 public final class NearbySeedHelper {
 
@@ -238,15 +236,16 @@ public final class NearbySeedHelper {
         Map<String, SafePlace> safePlaces = buildNearbySafePlaces(centerLat, centerLon, nowMs);
         Map<String, Dataholder> dangerZones = buildNearbyDangerZones(centerLat, centerLon);
 
-        Map<String, Object> updates = new HashMap<>();
+        FirebaseFirestore db = FirebaseFirestore.getInstance();
+        WriteBatch batch = db.batch();
         for (Map.Entry<String, SafePlace> entry : safePlaces.entrySet()) {
-            updates.put(NODE_SAFE_PLACES + "/" + entry.getKey(), entry.getValue());
+            batch.set(db.collection(NODE_SAFE_PLACES).document(entry.getKey()), entry.getValue(), SetOptions.merge());
         }
         for (Map.Entry<String, Dataholder> entry : dangerZones.entrySet()) {
-            updates.put(NODE_DANGER_ZONES + "/" + entry.getKey(), entry.getValue());
+            batch.set(db.collection(NODE_DANGER_ZONES).document(entry.getKey()), entry.getValue(), SetOptions.merge());
         }
 
-        FirebaseDatabase.getInstance().getReference().updateChildren(updates)
+        batch.commit()
                 .addOnSuccessListener(aVoid -> {
                     Log.d(TAG, "Seeded " + safePlaces.size() + " safe places and " + dangerZones.size()
                             + " danger zones near " + centerLat + "," + centerLon);

@@ -15,9 +15,8 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.card.MaterialCardView;
 import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.ListenerRegistration;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +27,7 @@ public class RoutineActivity extends AppCompatActivity implements RoutineAdapter
     private RoutineAdapter adapter;
     private final List<Routine> routineList = new ArrayList<>();
     private RoutineRepository repository;
-    private ValueEventListener routinesListener;
+    private ListenerRegistration routinesRegistration;
 
     private ProgressBar progressBar;
     private MaterialCardView cardEmpty;
@@ -84,35 +83,28 @@ public class RoutineActivity extends AppCompatActivity implements RoutineAdapter
 
     private void loadRoutines() {
         progressBar.setVisibility(View.VISIBLE);
-        routinesListener = new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                if (isFinishing() || isDestroyed()) return;
-                progressBar.setVisibility(View.GONE);
-                routineList.clear();
-
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    Routine routine = ds.getValue(Routine.class);
-                    if (routine != null) {
-                        if (routine.getId() == null) routine.setId(ds.getKey());
-                        routineList.add(routine);
-                    }
-                }
-
-                adapter.notifyDataSetChanged();
-                updateUIState();
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                if (isFinishing() || isDestroyed()) return;
-                progressBar.setVisibility(View.GONE);
+        routinesRegistration = repository.listenToRoutines((snapshot, error) -> {
+            if (isFinishing() || isDestroyed()) return;
+            progressBar.setVisibility(View.GONE);
+            if (error != null) {
                 Toast.makeText(RoutineActivity.this, "Failed to load routines: " + error.getMessage(), Toast.LENGTH_SHORT).show();
                 updateUIState();
+                return;
             }
-        };
+            if (snapshot == null) return;
+            routineList.clear();
 
-        repository.listenToRoutines(routinesListener);
+            for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                Routine routine = ds.toObject(Routine.class);
+                if (routine != null) {
+                    if (routine.getId() == null) routine.setId(ds.getId());
+                    routineList.add(routine);
+                }
+            }
+
+            adapter.notifyDataSetChanged();
+            updateUIState();
+        });
     }
 
     private void updateUIState() {
@@ -128,8 +120,9 @@ public class RoutineActivity extends AppCompatActivity implements RoutineAdapter
     @Override
     public void onToggleEnabled(Routine routine, boolean isEnabled) {
         routine.setEnabled(isEnabled);
-        repository.toggleRoutineEnabled(routine.getId(), isEnabled, (error, ref) -> {
-            if (error == null) {
+        repository.toggleRoutineEnabled(routine.getId(), isEnabled, new com.example.woshield.core.ResultCallback<Void>() {
+            @Override
+            public void onSuccess(Void result) {
                 if (isEnabled) {
                     RoutineScheduler.scheduleRoutine(RoutineActivity.this, routine);
                     Toast.makeText(RoutineActivity.this, "Routine activated: " + routine.getTitle(), Toast.LENGTH_SHORT).show();
@@ -137,8 +130,11 @@ public class RoutineActivity extends AppCompatActivity implements RoutineAdapter
                     RoutineScheduler.cancelRoutine(RoutineActivity.this, routine);
                     Toast.makeText(RoutineActivity.this, "Routine paused: " + routine.getTitle(), Toast.LENGTH_SHORT).show();
                 }
-            } else {
-                Toast.makeText(RoutineActivity.this, "Failed to update routine: " + error.getMessage(), Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                Toast.makeText(RoutineActivity.this, "Failed to update routine: " + errorMessage, Toast.LENGTH_SHORT).show();
             }
         });
     }
@@ -157,11 +153,15 @@ public class RoutineActivity extends AppCompatActivity implements RoutineAdapter
                 .setMessage("Are you sure you want to delete '" + routine.getTitle() + "'? Scheduled reminders for this routine will also be cancelled.")
                 .setPositiveButton("Delete", (dialog, which) -> {
                     RoutineScheduler.cancelRoutine(this, routine);
-                    repository.deleteRoutine(routine.getId(), (error, ref) -> {
-                        if (error == null) {
+                    repository.deleteRoutine(routine.getId(), new com.example.woshield.core.ResultCallback<Void>() {
+                        @Override
+                        public void onSuccess(Void result) {
                             Toast.makeText(RoutineActivity.this, "Routine deleted", Toast.LENGTH_SHORT).show();
-                        } else {
-                            Toast.makeText(RoutineActivity.this, "Failed to delete: " + error.getMessage(), Toast.LENGTH_SHORT).show();
+                        }
+
+                        @Override
+                        public void onError(String errorMessage) {
+                            Toast.makeText(RoutineActivity.this, "Failed to delete: " + errorMessage, Toast.LENGTH_SHORT).show();
                         }
                     });
                 })
@@ -202,8 +202,9 @@ public class RoutineActivity extends AppCompatActivity implements RoutineAdapter
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (repository != null && routinesListener != null) {
-            repository.removeRoutinesListener(routinesListener);
+        if (routinesRegistration != null) {
+            routinesRegistration.remove();
+            routinesRegistration = null;
         }
     }
 }

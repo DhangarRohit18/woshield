@@ -4,7 +4,7 @@ public class User {
     public String name, email, role;
 
     public User() {
-        // Default constructor required for calls to DataSnapshot.getValue(User.class)
+        // Default constructor required for calls to Cloud Firestore DocumentSnapshot.toObject(User.class)
     }
 
     public User(String name, String email, String role) {

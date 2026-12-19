@@ -7,23 +7,20 @@ import com.example.woshield.User;
 import com.example.woshield.core.ResultCallback;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.CollectionReference;
+import com.google.firebase.firestore.FirebaseFirestore;
 
 /**
- * Authoritative Firebase Authentication implementation with RTDB role lookup.
+ * Authoritative Firebase Authentication implementation with Cloud Firestore role lookup.
  */
 public class FirebaseAuthService implements AuthService {
 
     private final FirebaseAuth firebaseAuth;
-    private final DatabaseReference usersRef;
+    private final CollectionReference usersCollection;
 
     public FirebaseAuthService() {
         this.firebaseAuth = FirebaseAuth.getInstance();
-        this.usersRef = FirebaseDatabase.getInstance().getReference("Users");
+        this.usersCollection = FirebaseFirestore.getInstance().collection("Users");
     }
 
     @Override
@@ -66,18 +63,14 @@ public class FirebaseAuthService implements AuthService {
                         return;
                     }
                     String uid = firebaseAuth.getCurrentUser().getUid();
-                    usersRef.child(uid).child("role").addListenerForSingleValueEvent(new ValueEventListener() {
-                        @Override
-                        public void onDataChange(@NonNull DataSnapshot snapshot) {
-                            String role = snapshot.getValue(String.class);
-                            callback.onSuccess(role != null ? role : UserSessionManager.ROLE_USER);
-                        }
-
-                        @Override
-                        public void onCancelled(@NonNull DatabaseError error) {
-                            callback.onSuccess(UserSessionManager.ROLE_USER);
-                        }
-                    });
+                    usersCollection.document(uid).get()
+                            .addOnSuccessListener(snapshot -> {
+                                String role = snapshot != null && snapshot.exists()
+                                        ? snapshot.getString("role")
+                                        : null;
+                                callback.onSuccess(role != null ? role : UserSessionManager.ROLE_USER);
+                            })
+                            .addOnFailureListener(e -> callback.onSuccess(UserSessionManager.ROLE_USER));
                 });
     }
 
@@ -91,7 +84,7 @@ public class FirebaseAuthService implements AuthService {
                     }
                     String uid = firebaseAuth.getCurrentUser().getUid();
                     User user = new User(name.trim(), email.trim(), UserSessionManager.ROLE_USER);
-                    usersRef.child(uid).setValue(user)
+                    usersCollection.document(uid).set(user)
                             .addOnSuccessListener(unused -> callback.onSuccess(uid))
                             .addOnFailureListener(e -> callback.onError(e.getMessage()));
                 });

@@ -39,11 +39,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -95,9 +93,9 @@ public class HomePage extends AppCompatActivity {
     private long recordingStartTime = 0;
 
     private FusedLocationProviderClient fusedLocationClient;
-    private DatabaseReference mDatabase;
-    private DatabaseReference userRef;
-    private ValueEventListener userProfileListener;
+    private FirebaseFirestore firestore;
+    private DocumentReference userRef;
+    private ListenerRegistration userProfileRegistration;
     private FirebaseAuth mAuth;
 
     @Override
@@ -116,7 +114,7 @@ public class HomePage extends AppCompatActivity {
         setContentView(R.layout.activity_home_page);
 
         CloudinaryHelper.init(this);
-        mDatabase = FirebaseDatabase.getInstance().getReference();
+        firestore = FirebaseFirestore.getInstance();
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
 
         initViews();
@@ -165,63 +163,58 @@ public class HomePage extends AppCompatActivity {
     }
 
     private void setupUserFirebaseListener(String userId) {
-        userRef = mDatabase.child("Users").child(userId);
-        userProfileListener = new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                if (!isFinishing() && !isDestroyed() && snapshot.exists()) {
-                    String name = snapshot.child("name").getValue(String.class);
-                    String email = snapshot.child("email").getValue(String.class);
-                    String role = snapshot.child("role").getValue(String.class);
-                    String photoUrl = snapshot.child("profilePhotoUrl").getValue(String.class);
+        userRef = firestore.collection("Users").document(userId);
+        userProfileRegistration = userRef.addSnapshotListener((snapshot, error) -> {
+            if (error != null) {
+                Log.w(TAG, "Failed to read user profile: " + error.getMessage());
+                return;
+            }
+            if (!isFinishing() && !isDestroyed() && snapshot != null && snapshot.exists()) {
+                String name = snapshot.getString("name");
+                String email = snapshot.getString("email");
+                String role = snapshot.getString("role");
+                String photoUrl = snapshot.getString("profilePhotoUrl");
 
-                    if (name != null && !name.trim().isEmpty()) {
-                        tvUserGreeting.setText("Hello, " + name.trim());
-                    } else if (email != null) {
-                        String username = email.split("@")[0];
-                        tvUserGreeting.setText("Hello, " + username);
-                    } else {
-                        tvUserGreeting.setText("Welcome to Woshield");
+                if (name != null && !name.trim().isEmpty()) {
+                    tvUserGreeting.setText("Hello, " + name.trim());
+                } else if (email != null) {
+                    String username = email.split("@")[0];
+                    tvUserGreeting.setText("Hello, " + username);
+                } else {
+                    tvUserGreeting.setText("Welcome to Woshield");
+                }
+
+                if (email != null && !email.trim().isEmpty()) {
+                    tvUserEmail.setText(email);
+                } else {
+                    tvUserEmail.setText("Connected to Woshield Shield Network");
+                }
+
+                if ("admin".equalsIgnoreCase(role)) {
+                    tvRoleBadge.setText("ADMIN");
+                    tvRoleBadge.setTextColor(ContextCompat.getColor(HomePage.this, R.color.status_warning));
+                    cardRoleBadge.setCardBackgroundColor(ContextCompat.getColor(HomePage.this, R.color.status_warning_bg));
+                    if (btnAdminDashboard != null) {
+                        btnAdminDashboard.setVisibility(View.VISIBLE);
                     }
-
-                    if (email != null && !email.trim().isEmpty()) {
-                        tvUserEmail.setText(email);
-                    } else {
-                        tvUserEmail.setText("Connected to Woshield Shield Network");
-                    }
-
-                    if ("admin".equalsIgnoreCase(role)) {
-                        tvRoleBadge.setText("ADMIN");
-                        tvRoleBadge.setTextColor(ContextCompat.getColor(HomePage.this, R.color.status_warning));
-                        cardRoleBadge.setCardBackgroundColor(ContextCompat.getColor(HomePage.this, R.color.status_warning_bg));
-                        if (btnAdminDashboard != null) {
-                            btnAdminDashboard.setVisibility(View.VISIBLE);
-                        }
-                    } else {
-                        tvRoleBadge.setText("PROTECTED");
-                        tvRoleBadge.setTextColor(ContextCompat.getColor(HomePage.this, R.color.deep_purple));
-                        cardRoleBadge.setCardBackgroundColor(ContextCompat.getColor(HomePage.this, R.color.light_lavender));
-                        if (btnAdminDashboard != null) {
-                            btnAdminDashboard.setVisibility(View.GONE);
-                        }
-                    }
-
-                    if (photoUrl != null && !photoUrl.trim().isEmpty() && imgHeaderAvatar != null) {
-                        Glide.with(HomePage.this)
-                                .load(photoUrl)
-                                .circleCrop()
-                                .placeholder(R.drawable.profile_icon)
-                                .into(imgHeaderAvatar);
+                } else {
+                    tvRoleBadge.setText("PROTECTED");
+                    tvRoleBadge.setTextColor(ContextCompat.getColor(HomePage.this, R.color.deep_purple));
+                    cardRoleBadge.setCardBackgroundColor(ContextCompat.getColor(HomePage.this, R.color.light_lavender));
+                    if (btnAdminDashboard != null) {
+                        btnAdminDashboard.setVisibility(View.GONE);
                     }
                 }
-            }
 
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                Log.w(TAG, "Failed to read user profile: " + error.getMessage());
+                if (photoUrl != null && !photoUrl.trim().isEmpty() && imgHeaderAvatar != null) {
+                    Glide.with(HomePage.this)
+                            .load(photoUrl)
+                            .circleCrop()
+                            .placeholder(R.drawable.profile_icon)
+                            .into(imgHeaderAvatar);
+                }
             }
-        };
-        userRef.addValueEventListener(userProfileListener);
+        });
     }
 
     private void setupViews() {
@@ -729,7 +722,11 @@ public class HomePage extends AppCompatActivity {
             public void onSuccess(String url) {
                 FirebaseUser currentUser = mAuth.getCurrentUser();
                 if (currentUser != null && alertId != null) {
-                    mDatabase.child("emergencyAlerts").child(alertId).child("evidenceRef").setValue(url);
+                    firestore.collection("emergencyAlerts").document(alertId)
+                            .update("evidenceRef", url);
+                    firestore.collection("Users").document(currentUser.getUid())
+                            .collection("alerts").document(alertId)
+                            .update("audioUrl", url);
                 }
             }
 
@@ -890,8 +887,9 @@ public class HomePage extends AppCompatActivity {
             sosRecorder = null;
         }
 
-        if (userRef != null && userProfileListener != null) {
-            userRef.removeEventListener(userProfileListener);
+        if (userProfileRegistration != null) {
+            userProfileRegistration.remove();
+            userProfileRegistration = null;
         }
     }
 }

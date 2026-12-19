@@ -5,7 +5,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Toast;
 
-import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -14,11 +13,9 @@ import com.example.woshield.core.AppExecutors;
 import com.example.woshield.core.ServiceLocator;
 import com.example.woshield.core.UnifiedLocationManager;
 import com.example.woshield.data.local.PendingEmergencyEventEntity;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -28,7 +25,7 @@ import java.util.Map;
 
 /**
  * Displays authenticated user's own emergency dispatch history (combining durable Room outbox
- * status with Firebase alerts) or platform emergency feed strictly for verified admins.
+ * status with Cloud Firestore alerts).
  */
 public class SOSLogActivity extends AppCompatActivity {
 
@@ -36,8 +33,7 @@ public class SOSLogActivity extends AppCompatActivity {
     private SOSLogAdapter adapter;
     private final List<SOSLog> logList = new ArrayList<>();
     private final Map<String, SOSLog> mergedById = new LinkedHashMap<>();
-    private DatabaseReference ref;
-    private ValueEventListener logsListener;
+    private ListenerRegistration logsRegistration;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,7 +65,7 @@ public class SOSLogActivity extends AppCompatActivity {
         boolean isAdmin = ServiceLocator.getInstance(this).getSessionManager().isAdmin();
 
         loadLocalOutboxHistory(uid, isAdmin);
-        loadRemoteScopedLogs(uid, isAdmin);
+        loadRemoteScopedLogs(uid);
     }
 
     private void loadLocalOutboxHistory(String uid, boolean isAdmin) {
@@ -99,35 +95,48 @@ public class SOSLogActivity extends AppCompatActivity {
         });
     }
 
-    private void loadRemoteScopedLogs(String uid, boolean isAdmin) {
-        if (isAdmin) {
-            ref = FirebaseDatabase.getInstance().getReference("emergencyAlerts");
-        } else if (uid != null && !uid.trim().isEmpty()) {
-            ref = FirebaseDatabase.getInstance().getReference("alerts").child(uid);
-        } else {
+    private void loadRemoteScopedLogs(String uid) {
+        if (uid == null || uid.trim().isEmpty()) {
             return;
         }
 
-        logsListener = new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    SOSLog log = ds.getValue(SOSLog.class);
-                    if (log != null) {
-                        String key = log.alertId != null ? log.alertId : ds.getKey();
-                        if (key != null && !mergedById.containsKey(key)) {
-                            mergedById.put(key, log);
+        logsRegistration = FirebaseFirestore.getInstance()
+                .collection("Users")
+                .document(uid)
+                .collection("alerts")
+                .limit(50)
+                .addSnapshotListener((snapshot, error) -> {
+                    if (error != null || snapshot == null) return;
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        SOSLog log = null;
+                        try {
+                            log = ds.toObject(SOSLog.class);
+                        } catch (RuntimeException ignored) {
+                            Double lat = ds.getDouble("latitude");
+                            Double lng = ds.getDouble("longitude");
+                            Long tsEpoch = ds.getLong("timestampEpoch");
+                            String reason = ds.getString("reason");
+                            String src = ds.getString("triggerSource");
+                            log = new SOSLog(
+                                    String.valueOf(tsEpoch != null ? tsEpoch : System.currentTimeMillis()),
+                                    (src != null ? src : "SOS") + (reason != null ? ": " + reason : ""),
+                                    lat != null ? lat : 0.0,
+                                    lng != null ? lng : 0.0,
+                                    ds.getString("audioUrl") != null ? ds.getString("audioUrl") : ""
+                            );
+                            log.alertId = ds.getString("alertId");
+                            log.triggerSource = src;
+                            log.reason = reason;
+                        }
+                        if (log != null) {
+                            String key = log.alertId != null ? log.alertId : ds.getId();
+                            if (!mergedById.containsKey(key)) {
+                                mergedById.put(key, log);
+                            }
                         }
                     }
-                }
-                rebuildSortedList();
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-            }
-        };
-        ref.limitToLast(50).addValueEventListener(logsListener);
+                    rebuildSortedList();
+                });
     }
 
     private void rebuildSortedList() {
@@ -140,8 +149,9 @@ public class SOSLogActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (ref != null && logsListener != null) {
-            ref.removeEventListener(logsListener);
+        if (logsRegistration != null) {
+            logsRegistration.remove();
+            logsRegistration = null;
         }
     }
 }

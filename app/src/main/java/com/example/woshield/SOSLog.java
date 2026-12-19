@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * Authoritative Emergency Alert Data Model.
- * Shared between Android App, Firebase RTDB, Police CAD Command Center, and Parent Safety Portal.
+ * Shared between Android App, Cloud Firestore, Police CAD Command Center, and Parent Safety Portal.
  */
 public class SOSLog implements Serializable {
     public String id;
@@ -42,7 +42,7 @@ public class SOSLog implements Serializable {
     public boolean syncedFromOffline;
 
     public SOSLog() {
-        // Default constructor required for Firebase RTDB
+        // Default constructor required for Cloud Firestore
         this.movementTrail = new ArrayList<>();
         this.contactsAlerted = new ArrayList<>();
         this.isEmergency = true;

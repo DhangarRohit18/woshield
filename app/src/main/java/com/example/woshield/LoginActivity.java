@@ -24,11 +24,7 @@ import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationServices;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.FirebaseFirestore;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -44,7 +40,7 @@ public class LoginActivity extends AppCompatActivity {
     private Button btnLogin, btnOfflineSos;
     private TextView tvForgotPassword, tvRegister;
     private FirebaseAuth mAuth;
-    private DatabaseReference mDatabase;
+    private FirebaseFirestore firestore;
     private FusedLocationProviderClient fusedLocationClient;
 
     @Override
@@ -67,7 +63,7 @@ public class LoginActivity extends AppCompatActivity {
         tvRegister = findViewById(R.id.registerText);
 
         mAuth = FirebaseAuth.getInstance();
-        mDatabase = FirebaseDatabase.getInstance().getReference();
+        firestore = FirebaseFirestore.getInstance();
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
 
         btnLogin.setOnClickListener(v -> loginUser());
@@ -205,30 +201,26 @@ public class LoginActivity extends AppCompatActivity {
         FirebaseUser user = mAuth.getCurrentUser();
         if (user != null) {
             String userEmail = user.getEmail() != null ? user.getEmail() : "";
-            mDatabase.child("Users").child(user.getUid()).addListenerForSingleValueEvent(new ValueEventListener() {
-                @Override
-                public void onDataChange(@NonNull DataSnapshot snapshot) {
-                    if (snapshot.exists()) {
-                        String role = snapshot.child("role").getValue(String.class);
-                        if (SessionManager.ROLE_ADMIN.equalsIgnoreCase(role)) {
-                            SessionManager.saveSession(LoginActivity.this, userEmail, SessionManager.ROLE_ADMIN, SessionManager.AUTH_FIREBASE);
-                            startActivity(new Intent(LoginActivity.this, AdminDashboard.class));
+            firestore.collection("Users").document(user.getUid()).get()
+                    .addOnSuccessListener(snapshot -> {
+                        if (snapshot != null && snapshot.exists()) {
+                            String role = snapshot.getString("role");
+                            if (SessionManager.ROLE_ADMIN.equalsIgnoreCase(role)) {
+                                SessionManager.saveSession(LoginActivity.this, userEmail, SessionManager.ROLE_ADMIN, SessionManager.AUTH_FIREBASE);
+                                startActivity(new Intent(LoginActivity.this, AdminDashboard.class));
+                            } else {
+                                SessionManager.saveSession(LoginActivity.this, userEmail, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);
+                                startActivity(new Intent(LoginActivity.this, HomePage.class));
+                            }
+                            finish();
                         } else {
                             SessionManager.saveSession(LoginActivity.this, userEmail, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);
                             startActivity(new Intent(LoginActivity.this, HomePage.class));
+                            finish();
                         }
-                        finish();
-                    } else {
-                        SessionManager.saveSession(LoginActivity.this, userEmail, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);
-                        startActivity(new Intent(LoginActivity.this, HomePage.class));
-                        finish();
-                    }
-                }
-                @Override
-                public void onCancelled(@NonNull DatabaseError error) {
-                    Toast.makeText(LoginActivity.this, "Database Error", Toast.LENGTH_SHORT).show();
-                }
-            });
+                    })
+                    .addOnFailureListener(e ->
+                            Toast.makeText(LoginActivity.this, "Database Error", Toast.LENGTH_SHORT).show());
         }
     }
 

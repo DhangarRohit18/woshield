@@ -21,11 +21,10 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.bumptech.glide.Glide;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.firestore.SetOptions;
 import com.google.firebase.storage.FirebaseStorage;
 import com.google.firebase.storage.StorageReference;
 
@@ -44,7 +43,8 @@ public class ProfileActivity extends AppCompatActivity {
     private Uri imageUri;
     
     private FirebaseAuth mAuth;
-    private DatabaseReference mDatabase;
+    private DocumentReference userDocRef;
+    private ListenerRegistration profileRegistration;
     private StorageReference mStorage;
     private String currentUserId;
     private String generatedOtp;
@@ -62,7 +62,7 @@ public class ProfileActivity extends AppCompatActivity {
             return;
         }
 
-        mDatabase = FirebaseDatabase.getInstance().getReference("Users").child(currentUserId);
+        userDocRef = FirebaseFirestore.getInstance().collection("Users").document(currentUserId);
         mStorage = FirebaseStorage.getInstance().getReference("ProfilePictures").child(currentUserId + ".jpg");
 
         androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.toolbar_profile);
@@ -92,22 +92,17 @@ public class ProfileActivity extends AppCompatActivity {
     }
 
     private void fetchUserProfile() {
-        mDatabase.addValueEventListener(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                if (snapshot.exists()) {
-                    String name = snapshot.child("name").getValue(String.class);
-                    String mobile = snapshot.child("mobile").getValue(String.class);
-                    String photoUrl = snapshot.child("profilePhotoUrl").getValue(String.class);
+        profileRegistration = userDocRef.addSnapshotListener((snapshot, error) -> {
+            if (error != null || snapshot == null || !snapshot.exists()) return;
+            String name = snapshot.getString("name");
+            String mobile = snapshot.getString("mobile");
+            String photoUrl = snapshot.getString("profilePhotoUrl");
 
-                    if (name != null) etName.setText(name);
-                    if (mobile != null) etMobileNumber.setText(mobile);
-                    if (photoUrl != null && !isDestroyed()) {
-                        Glide.with(ProfileActivity.this).load(photoUrl).placeholder(R.drawable.profile_icon).into(imgProfilePhoto);
-                    }
-                }
+            if (name != null) etName.setText(name);
+            if (mobile != null) etMobileNumber.setText(mobile);
+            if (photoUrl != null && !isDestroyed()) {
+                Glide.with(ProfileActivity.this).load(photoUrl).placeholder(R.drawable.profile_icon).into(imgProfilePhoto);
             }
-            @Override public void onCancelled(@NonNull DatabaseError error) {}
         });
     }
 
@@ -156,13 +151,22 @@ public class ProfileActivity extends AppCompatActivity {
         updates.put("mobile", etMobileNumber.getText().toString().trim());
         if (photoUrl != null) updates.put("profilePhotoUrl", photoUrl);
 
-        mDatabase.updateChildren(updates).addOnCompleteListener(task -> {
+        userDocRef.set(updates, SetOptions.merge()).addOnCompleteListener(task -> {
             if (task.isSuccessful()) {
                 Toast.makeText(ProfileActivity.this, "Profile Updated Successfully", Toast.LENGTH_SHORT).show();
             } else {
                 Toast.makeText(ProfileActivity.this, "Failed to update database", Toast.LENGTH_SHORT).show();
             }
         });
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (profileRegistration != null) {
+            profileRegistration.remove();
+            profileRegistration = null;
+        }
     }
 
     private void openGallery() {

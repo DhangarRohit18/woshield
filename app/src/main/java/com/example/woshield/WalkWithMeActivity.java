@@ -27,8 +27,8 @@ import com.google.android.gms.maps.GoogleMap;
 import com.google.android.gms.maps.OnMapReadyCallback;
 import com.google.android.gms.maps.SupportMapFragment;
 import com.google.android.gms.maps.model.LatLng;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.firestore.CollectionReference;
+import com.google.firebase.firestore.FirebaseFirestore;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,7 +41,7 @@ public class WalkWithMeActivity extends AppCompatActivity implements OnMapReadyC
     private GoogleMap mMap;
     private FusedLocationProviderClient fusedLocationClient;
     private LocationCallback locationCallback;
-    private DatabaseReference mDatabase;
+    private CollectionReference liveLocationsRef;
     private PrivacyRepository privacyRepository;
     private String userId;
     private String activeSessionId;
@@ -68,7 +68,7 @@ public class WalkWithMeActivity extends AppCompatActivity implements OnMapReadyC
         }
 
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
-        mDatabase = FirebaseDatabase.getInstance().getReference("LiveLocations");
+        liveLocationsRef = FirebaseFirestore.getInstance().collection("LiveLocations");
         privacyRepository = new PrivacyRepository();
 
         SupportMapFragment mapFragment = (SupportMapFragment) getSupportFragmentManager()
@@ -150,8 +150,8 @@ public class WalkWithMeActivity extends AppCompatActivity implements OnMapReadyC
         if (fusedLocationClient != null && locationCallback != null) {
             fusedLocationClient.removeLocationUpdates(locationCallback);
         }
-        if (mDatabase != null && userId != null) {
-            mDatabase.child(userId).removeValue();
+        if (liveLocationsRef != null && userId != null) {
+            liveLocationsRef.document(userId).delete();
         }
         if (privacyRepository != null) {
             if (activeSessionId != null) {
@@ -192,7 +192,7 @@ public class WalkWithMeActivity extends AppCompatActivity implements OnMapReadyC
             payload.put("updatedAt", System.currentTimeMillis());
             payload.put("expiresAt", sessionExpiresAt);
             payload.put("sharingActive", true);
-            mDatabase.child(userId).setValue(payload);
+            liveLocationsRef.document(userId).set(payload);
             if (mMap != null) {
                 LatLng latLng = new LatLng(location.getLatitude(), location.getLongitude());
                 mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, 15f));

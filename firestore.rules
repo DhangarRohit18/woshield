@@ -1,0 +1,262 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    function hasValidCoords(data) {
+      return !('latitude' in data) || (
+        data.latitude is number
+        && data.latitude >= -90
+        && data.latitude <= 90
+        && 'longitude' in data
+        && data.longitude is number
+        && data.longitude >= -180
+        && data.longitude <= 180
+      );
+    }
+
+    function guardianDocPath(ownerUid) {
+      return /databases/$(database)/documents/circle_members/$(ownerUid)/members/$(request.auth.uid);
+    }
+
+    function isGuardianWith(ownerUid, permField) {
+      return isSignedIn()
+        && exists(guardianDocPath(ownerUid))
+        && get(guardianDocPath(ownerUid)).data.permissions[permField] == true;
+    }
+
+    function validAcceptedInvitation(ownerUid, inviteId) {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && (
+          (
+            exists(/databases/$(database)/documents/invitations/$(inviteId))
+            && get(/databases/$(database)/documents/invitations/$(inviteId)).data.senderUid == ownerUid
+            && get(/databases/$(database)/documents/invitations/$(inviteId)).data.recipientEmail == request.auth.token.email
+            && get(/databases/$(database)/documents/invitations/$(inviteId)).data.status == 'accepted'
+          ) || (
+            existsAfter(/databases/$(database)/documents/invitations/$(inviteId))
+            && getAfter(/databases/$(database)/documents/invitations/$(inviteId)).data.senderUid == ownerUid
+            && getAfter(/databases/$(database)/documents/invitations/$(inviteId)).data.recipientEmail == request.auth.token.email
+            && getAfter(/databases/$(database)/documents/invitations/$(inviteId)).data.status == 'accepted'
+          )
+        );
+    }
+
+    match /Users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && (!('role' in request.resource.data)
+            || request.resource.data.role == 'user'
+            || isAdmin());
+      allow update: if isOwner(uid)
+        && (!('role' in request.resource.data)
+            || (('role' in resource.data) && request.resource.data.role == resource.data.role)
+            || request.resource.data.role == 'user'
+            || isAdmin());
+      allow delete: if isOwner(uid);
+
+      match /checkIns/{checkInId} {
+        allow read: if isOwner(uid) || isGuardianWith(uid, 'canViewCheckInStatus');
+        allow create, update: if isOwner(uid)
+          && request.resource.data.status is string
+          && (('deadlineAt' in request.resource.data && request.resource.data.deadlineAt is number)
+              || ('deadlineTimestamp' in request.resource.data && request.resource.data.deadlineTimestamp is number));
+        allow delete: if isOwner(uid);
+      }
+
+      match /routines/{routineId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /safePlaces/{placeId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && hasValidCoords(request.resource.data);
+      }
+
+      match /sharing_sessions/{sessionId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /privacy_logs/{logId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /safety_decisions/{decisionId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /alerts/{alertId} {
+        allow read: if isOwner(uid) || isGuardianWith(uid, 'canReceiveSosAlerts');
+        allow create: if isOwner(uid) && hasValidCoords(request.resource.data);
+        allow update: if (isOwner(uid) && hasValidCoords(request.resource.data))
+          || (isGuardianWith(uid, 'canAcknowledgeAlerts')
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['status', 'acknowledgedAt', 'acknowledgedBy', 'resolvedAt'])
+              && request.resource.data.status is string);
+        allow delete: if isOwner(uid);
+      }
+
+      match /notifications/{notificationId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    match /emergencyContacts/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    match /emergencyAlerts/{alertId} {
+      allow read: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid
+            || isGuardianWith(resource.data.ownerUid, 'canReceiveSosAlerts'));
+      allow create: if isSignedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.alertId is string
+        && request.resource.data.triggerSource is string
+        && request.resource.data.timestamp is number
+        && hasValidCoords(request.resource.data);
+      allow update: if isSignedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid
+        && hasValidCoords(request.resource.data);
+      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /emergency_logs/{logId} {
+      allow read: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /LiveLocations/{uid} {
+      allow read: if isOwner(uid) || isGuardianWith(uid, 'canViewLiveLocation');
+      allow create, update: if isOwner(uid) && hasValidCoords(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    match /journeys/{journeyId} {
+      allow read: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid
+            || isGuardianWith(resource.data.ownerUid, 'canViewCheckInStatus'));
+      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /checkIns/{checkInId} {
+      allow read: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid
+            || isGuardianWith(resource.data.ownerUid, 'canViewCheckInStatus'));
+      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /invitations/{inviteId} {
+      allow read: if isSignedIn()
+        && (resource.data.senderUid == request.auth.uid
+            || resource.data.recipientUid == request.auth.uid
+            || (request.auth.token.email != null
+                && resource.data.recipientEmail == request.auth.token.email));
+      allow create: if isSignedIn()
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isSignedIn()
+        && (resource.data.senderUid == request.auth.uid
+            || (request.auth.token.email != null
+                && resource.data.recipientEmail == request.auth.token.email
+                && request.resource.data.senderUid == resource.data.senderUid
+                && request.resource.data.recipientEmail == resource.data.recipientEmail));
+      allow delete: if isSignedIn() && resource.data.senderUid == request.auth.uid;
+    }
+
+    match /circle_members/{ownerUid}/members/{memberUid} {
+      allow read: if isOwner(ownerUid) || isOwner(memberUid);
+      allow create: if isOwner(ownerUid)
+        || (isOwner(memberUid)
+            && 'invitationId' in request.resource.data
+            && request.resource.data.invitationId is string
+            && validAcceptedInvitation(ownerUid, request.resource.data.invitationId));
+      allow update: if isOwner(ownerUid);
+      allow delete: if isOwner(ownerUid) || isOwner(memberUid);
+    }
+
+    match /user_wards/{guardianUid}/wards/{wardUid} {
+      allow read, write: if isOwner(guardianUid) || isOwner(wardUid);
+    }
+
+    match /SafePlaces/{placeId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin()
+        && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90
+        && request.resource.data.latitude <= 90
+        && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180
+        && request.resource.data.longitude <= 180;
+      allow delete: if isAdmin();
+    }
+
+    match /DangerZones/{zoneId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && (isAdmin() || !('status' in request.resource.data) || request.resource.data.status == 'pending')
+        && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90
+        && request.resource.data.latitude <= 90
+        && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180
+        && request.resource.data.longitude <= 180;
+      allow update, delete: if isAdmin();
+    }
+
+    match /communityReports/{reportId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && (isAdmin()
+            || (request.resource.data.ownerUid == request.auth.uid
+                && request.resource.data.status == 'pending'))
+        && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90
+        && request.resource.data.latitude <= 90
+        && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180
+        && request.resource.data.longitude <= 180;
+      allow update, delete: if isAdmin();
+    }
+
+    match /IncidentReports/{reportId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && hasValidCoords(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+
+    match /evidence/{evidenceId} {
+      allow read: if isSignedIn()
+        && (resource.data.ownerUid == request.auth.uid
+            || isGuardianWith(resource.data.ownerUid, 'canReceiveSosAlerts'));
+      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -18,8 +18,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.firestore.FirebaseFirestore;
 
 public class SignupActivity extends AppCompatActivity {
 
@@ -30,7 +29,7 @@ public class SignupActivity extends AppCompatActivity {
     private Button signUpButton;
     private TextView loginTextView;
     private FirebaseAuth mAuth;
-    private DatabaseReference mDatabase;
+    private FirebaseFirestore firestore;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -46,7 +45,7 @@ public class SignupActivity extends AppCompatActivity {
         startService(serviceIntent);
 
         mAuth = FirebaseAuth.getInstance();
-        mDatabase = FirebaseDatabase.getInstance().getReference();
+        firestore = FirebaseFirestore.getInstance();
 
         nameEditText = findViewById(R.id.nameEditText);
         emailEditText = findViewById(R.id.emailEditText);
@@ -134,7 +133,7 @@ public class SignupActivity extends AppCompatActivity {
                     if (task.isSuccessful()) {
                         String userId = mAuth.getCurrentUser().getUid();
                         User user = new User(name, email, "user");
-                        mDatabase.child("Users").child(userId).setValue(user)
+                        firestore.collection("Users").document(userId).set(user)
                                 .addOnCompleteListener(dbTask -> {
                                     if (dbTask.isSuccessful()) {
                                         SessionManager.saveSession(SignupActivity.this, email, SessionManager.ROLE_USER, SessionManager.AUTH_FIREBASE);

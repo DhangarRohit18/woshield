@@ -19,11 +19,7 @@ import android.util.Log;
 
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationServices;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.FirebaseFirestore;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -159,7 +155,7 @@ public class NightPlanEngine {
     private static final int UPDATE_INTERVAL_MS = 3 * 60 * 1000; // 3 minutes
 
     private final Context context;
-    private final DatabaseReference mDatabase;
+    private final FirebaseFirestore firestore;
     private final Handler mainHandler;
     private final Executor ioExecutor;
 
@@ -174,7 +170,7 @@ public class NightPlanEngine {
         this.mainHandler = new Handler(Looper.getMainLooper());
         this.ioExecutor = Executors.newSingleThreadExecutor();
         try {
-            this.mDatabase = FirebaseDatabase.getInstance().getReference();
+            this.firestore = FirebaseFirestore.getInstance();
         } catch (Exception e) {
             Log.w(TAG, "Firebase init failed — offline mode", e);
             throw e;
@@ -575,13 +571,14 @@ public class NightPlanEngine {
 
     // ── Persist incident reports from community ────────────────────────────────
     public void reportIncident(double lat, double lng, String description) {
-        DatabaseReference ref = mDatabase.child("IncidentReports").push();
-        ref.child("latitude").setValue(lat);
-        ref.child("longitude").setValue(lng);
-        ref.child("description").setValue(description);
-        ref.child("timestamp").setValue(System.currentTimeMillis());
-        ref.child("hour").setValue(Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
-        ref.child("status").setValue("pending");
+        java.util.Map<String, Object> report = new java.util.HashMap<>();
+        report.put("latitude", lat);
+        report.put("longitude", lng);
+        report.put("description", description);
+        report.put("timestamp", System.currentTimeMillis());
+        report.put("hour", Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
+        report.put("status", "pending");
+        firestore.collection("IncidentReports").add(report);
     }
 
     // ── Stop engine ────────────────────────────────────────────────────────────

@@ -7,29 +7,23 @@ import androidx.annotation.Nullable;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.MutableData;
-import com.google.firebase.database.Query;
-import com.google.firebase.database.Transaction;
-import com.google.firebase.database.ValueEventListener;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import com.google.firebase.firestore.CollectionReference;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.EventListener;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
 
 /**
- * Data access and atomic state-transition repository for Woshield Check-In records.
+ * Data access and atomic state-transition repository for Woshield Check-In records in Cloud Firestore.
  * Target path: Users/{uid}/checkIns/{checkInId}
  */
 public class CheckInRepository {
     private static final String TAG = "CheckInRepository";
-    private static final String NODE_USERS = "Users";
-    private static final String NODE_CHECK_INS = "checkIns";
+    private static final String COLLECTION_USERS = "Users";
+    private static final String COLLECTION_CHECK_INS = "checkIns";
 
-    private final DatabaseReference rootRef;
+    private final FirebaseFirestore firestore;
     private final FirebaseAuth auth;
 
     public interface RepositoryCallback<T> {
@@ -38,7 +32,7 @@ public class CheckInRepository {
     }
 
     public CheckInRepository() {
-        this.rootRef = FirebaseDatabase.getInstance().getReference();
+        this.firestore = FirebaseFirestore.getInstance();
         this.auth = FirebaseAuth.getInstance();
     }
 
@@ -48,8 +42,8 @@ public class CheckInRepository {
         return user != null ? user.getUid() : null;
     }
 
-    private DatabaseReference getUserCheckInsRef(String uid) {
-        return rootRef.child(NODE_USERS).child(uid).child(NODE_CHECK_INS);
+    private CollectionReference getUserCheckInsCollection(String uid) {
+        return firestore.collection(COLLECTION_USERS).document(uid).collection(COLLECTION_CHECK_INS);
     }
 
     /**
@@ -65,53 +59,44 @@ public class CheckInRepository {
 
         checkIn.setOwnerUid(uid);
 
-        // Check if a pending non-expired check-in already exists
-        DatabaseReference userCheckIns = getUserCheckInsRef(uid);
-        Query pendingQuery = userCheckIns.orderByChild("status").equalTo(CheckIn.STATUS_PENDING);
-
-        pendingQuery.addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                // If a pending check-in is already active and unexpired, prevent duplicate
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    CheckIn existing = ds.getValue(CheckIn.class);
-                    if (existing != null && !existing.isExpired()) {
-                        // If it belongs to same routine, reuse existing to avoid duplicates
-                        if ((existing.getRoutineId() != null && existing.getRoutineId().equals(checkIn.getRoutineId()))
-                                || (checkIn.getRoutineId() == null && existing.getRoutineId() == null)) {
-                            Log.d(TAG, "Reusing existing pending check-in: " + existing.getCheckInId());
-                            if (callback != null) callback.onSuccess(existing);
-                            return;
+        CollectionReference userCheckIns = getUserCheckInsCollection(uid);
+        userCheckIns.whereEqualTo("status", CheckIn.STATUS_PENDING).get()
+                .addOnSuccessListener(snapshot -> {
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        CheckIn existing = ds.toObject(CheckIn.class);
+                        if (existing != null && !existing.isExpired()) {
+                            if ((existing.getRoutineId() != null && existing.getRoutineId().equals(checkIn.getRoutineId()))
+                                    || (checkIn.getRoutineId() == null && existing.getRoutineId() == null)) {
+                                Log.d(TAG, "Reusing existing pending check-in: " + existing.getCheckInId());
+                                if (callback != null) callback.onSuccess(existing);
+                                return;
+                            }
                         }
                     }
-                }
 
-                // Proceed with creating new check-in
-                String id = checkIn.getCheckInId();
-                if (id == null || id.isEmpty()) {
-                    id = userCheckIns.push().getKey();
-                    checkIn.setCheckInId(id);
-                }
+                    String id = checkIn.getCheckInId();
+                    if (id == null || id.isEmpty()) {
+                        id = userCheckIns.document().getId();
+                        checkIn.setCheckInId(id);
+                    }
 
-                checkIn.setCreatedAt(System.currentTimeMillis());
-                checkIn.setUpdatedAt(System.currentTimeMillis());
+                    long now = System.currentTimeMillis();
+                    checkIn.setCreatedAt(now);
+                    checkIn.setUpdatedAt(now);
 
-                userCheckIns.child(id).setValue(checkIn)
-                        .addOnSuccessListener(aVoid -> {
-                            Log.d(TAG, "Check-in created: " + checkIn.getCheckInId());
-                            if (callback != null) callback.onSuccess(checkIn);
-                        })
-                        .addOnFailureListener(e -> {
-                            Log.e(TAG, "Failed to create check-in", e);
-                            if (callback != null) callback.onError(e.getMessage());
-                        });
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                if (callback != null) callback.onError(error.getMessage());
-            }
-        });
+                    userCheckIns.document(id).set(checkIn)
+                            .addOnSuccessListener(aVoid -> {
+                                Log.d(TAG, "Check-in created: " + checkIn.getCheckInId());
+                                if (callback != null) callback.onSuccess(checkIn);
+                            })
+                            .addOnFailureListener(e -> {
+                                Log.e(TAG, "Failed to create check-in", e);
+                                if (callback != null) callback.onError(e.getMessage());
+                            });
+                })
+                .addOnFailureListener(e -> {
+                    if (callback != null) callback.onError(e.getMessage());
+                });
     }
 
     /**
@@ -130,58 +115,37 @@ public class CheckInRepository {
             return;
         }
 
-        DatabaseReference itemRef = getUserCheckInsRef(uid).child(checkInId);
+        DocumentReference itemRef = getUserCheckInsCollection(uid).document(checkInId);
 
-        itemRef.runTransaction(new Transaction.Handler() {
-            @NonNull
-            @Override
-            public Transaction.Result doTransaction(@NonNull MutableData currentData) {
-                CheckIn current = currentData.getValue(CheckIn.class);
-                if (current == null) {
-                    return Transaction.success(currentData);
-                }
-
-                // Validate transition: ONLY valid from STATUS_PENDING
-                if (!current.canTransitionTo(targetStatus)) {
-                    Log.w(TAG, "Invalid state transition requested from " + current.getStatus() + " to " + targetStatus);
-                    return Transaction.abort();
-                }
-
-                // Apply update
-                current.setStatus(targetStatus);
-                current.setResponse(responseNote);
-                current.setRespondedAt(System.currentTimeMillis());
-                if (latitude != 0.0 || longitude != 0.0) {
-                    current.setLatitude(latitude);
-                    current.setLongitude(longitude);
-                }
-                current.setUpdatedAt(System.currentTimeMillis());
-
-                currentData.setValue(current);
-                return Transaction.success(currentData);
+        firestore.runTransaction(transaction -> {
+            DocumentSnapshot snapshot = transaction.get(itemRef);
+            CheckIn current = snapshot.exists() ? snapshot.toObject(CheckIn.class) : null;
+            if (current == null) {
+                throw new IllegalStateException("Updated record unavailable.");
             }
 
-            @Override
-            public void onComplete(@Nullable DatabaseError error, boolean committed, @Nullable DataSnapshot currentData) {
-                if (error != null) {
-                    Log.e(TAG, "Transaction error responding to check-in", error.toException());
-                    if (callback != null) callback.onError(error.getMessage());
-                    return;
-                }
-
-                if (!committed) {
-                    Log.w(TAG, "Transaction aborted: check-in was already resolved or does not exist.");
-                    if (callback != null) callback.onError("Check-in has already been resolved or expired.");
-                    return;
-                }
-
-                if (currentData != null) {
-                    CheckIn updated = currentData.getValue(CheckIn.class);
-                    if (callback != null) callback.onSuccess(updated);
-                } else {
-                    if (callback != null) callback.onError("Updated record unavailable.");
-                }
+            if (!current.canTransitionTo(targetStatus)) {
+                Log.w(TAG, "Invalid state transition requested from " + current.getStatus() + " to " + targetStatus);
+                throw new IllegalStateException("Check-in has already been resolved or expired.");
             }
+
+            long now = System.currentTimeMillis();
+            current.setStatus(targetStatus);
+            current.setResponse(responseNote);
+            current.setRespondedAt(now);
+            if (latitude != 0.0 || longitude != 0.0) {
+                current.setLatitude(latitude);
+                current.setLongitude(longitude);
+            }
+            current.setUpdatedAt(now);
+
+            transaction.set(itemRef, current);
+            return current;
+        }).addOnSuccessListener(updated -> {
+            if (callback != null) callback.onSuccess(updated);
+        }).addOnFailureListener(e -> {
+            Log.e(TAG, "Transaction error responding to check-in", e);
+            if (callback != null) callback.onError(e.getMessage());
         });
     }
 
@@ -197,50 +161,33 @@ public class CheckInRepository {
             return;
         }
 
-        DatabaseReference itemRef = getUserCheckInsRef(uid).child(checkInId);
+        DocumentReference itemRef = getUserCheckInsCollection(uid).document(checkInId);
 
-        itemRef.runTransaction(new Transaction.Handler() {
-            @NonNull
-            @Override
-            public Transaction.Result doTransaction(@NonNull MutableData currentData) {
-                CheckIn current = currentData.getValue(CheckIn.class);
-                if (current == null) {
-                    return Transaction.success(currentData);
-                }
-
-                // Cannot mark as missed if already resolved or cancelled
-                if (!CheckIn.STATUS_PENDING.equals(current.getStatus())) {
-                    return Transaction.abort();
-                }
-
-                // Verify deadline actually passed (allow small 1000ms clock skew buffer)
-                if (System.currentTimeMillis() < current.getDeadlineAt() - 1000) {
-                    return Transaction.abort();
-                }
-
-                current.setStatus(CheckIn.STATUS_MISSED);
-                current.setEscalationStatus(escalationStatus);
-                current.setUpdatedAt(System.currentTimeMillis());
-
-                currentData.setValue(current);
-                return Transaction.success(currentData);
+        firestore.runTransaction(transaction -> {
+            DocumentSnapshot snapshot = transaction.get(itemRef);
+            CheckIn current = snapshot.exists() ? snapshot.toObject(CheckIn.class) : null;
+            if (current == null) {
+                throw new IllegalStateException("Check-in was already resolved before deadline.");
             }
 
-            @Override
-            public void onComplete(@Nullable DatabaseError error, boolean committed, @Nullable DataSnapshot currentData) {
-                if (error != null) {
-                    if (callback != null) callback.onError(error.getMessage());
-                    return;
-                }
-                if (!committed) {
-                    if (callback != null) callback.onError("Check-in was already resolved before deadline.");
-                    return;
-                }
-                if (currentData != null) {
-                    CheckIn updated = currentData.getValue(CheckIn.class);
-                    if (callback != null) callback.onSuccess(updated);
-                }
+            if (!CheckIn.STATUS_PENDING.equals(current.getStatus())) {
+                throw new IllegalStateException("Check-in was already resolved before deadline.");
             }
+
+            if (System.currentTimeMillis() < current.getDeadlineAt() - 1000) {
+                throw new IllegalStateException("Deadline has not expired yet.");
+            }
+
+            current.setStatus(CheckIn.STATUS_MISSED);
+            current.setEscalationStatus(escalationStatus);
+            current.setUpdatedAt(System.currentTimeMillis());
+
+            transaction.set(itemRef, current);
+            return current;
+        }).addOnSuccessListener(updated -> {
+            if (callback != null) callback.onSuccess(updated);
+        }).addOnFailureListener(e -> {
+            if (callback != null) callback.onError(e.getMessage());
         });
     }
 
@@ -254,25 +201,22 @@ public class CheckInRepository {
             return;
         }
 
-        Query pendingQuery = getUserCheckInsRef(uid).orderByChild("status").equalTo(CheckIn.STATUS_PENDING);
-        pendingQuery.addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                CheckIn latestPending = null;
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    CheckIn item = ds.getValue(CheckIn.class);
-                    if (item != null) {
-                        latestPending = item;
+        getUserCheckInsCollection(uid)
+                .whereEqualTo("status", CheckIn.STATUS_PENDING)
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    CheckIn latestPending = null;
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        CheckIn item = ds.toObject(CheckIn.class);
+                        if (item != null) {
+                            if (latestPending == null || item.getCreatedAt() > latestPending.getCreatedAt()) {
+                                latestPending = item;
+                            }
+                        }
                     }
-                }
-                callback.onSuccess(latestPending);
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                callback.onError(error.getMessage());
-            }
-        });
+                    callback.onSuccess(latestPending);
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     /**
@@ -285,38 +229,26 @@ public class CheckInRepository {
             return;
         }
 
-        getUserCheckInsRef(uid).child(checkInId).addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                CheckIn item = snapshot.getValue(CheckIn.class);
-                if (item != null) {
-                    callback.onSuccess(item);
-                } else {
-                    callback.onError("Check-in not found.");
-                }
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                callback.onError(error.getMessage());
-            }
-        });
+        getUserCheckInsCollection(uid).document(checkInId).get()
+                .addOnSuccessListener(snapshot -> {
+                    CheckIn item = snapshot != null ? snapshot.toObject(CheckIn.class) : null;
+                    if (item != null) {
+                        callback.onSuccess(item);
+                    } else {
+                        callback.onError("Check-in not found.");
+                    }
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     /**
-     * Attaches a real-time listener to a check-in.
+     * Attaches a real-time Firestore snapshot listener to a check-in.
      */
-    public ValueEventListener attachCheckInListener(@NonNull String checkInId, @NonNull ValueEventListener listener) {
+    @Nullable
+    public ListenerRegistration attachCheckInListener(@NonNull String checkInId,
+                                                      @NonNull EventListener<DocumentSnapshot> listener) {
         String uid = getCurrentUserId();
-        if (uid == null) return listener;
-        DatabaseReference itemRef = getUserCheckInsRef(uid).child(checkInId);
-        itemRef.addValueEventListener(listener);
-        return listener;
-    }
-
-    public void removeCheckInListener(@NonNull String checkInId, @NonNull ValueEventListener listener) {
-        String uid = getCurrentUserId();
-        if (uid == null) return;
-        getUserCheckInsRef(uid).child(checkInId).removeEventListener(listener);
+        if (uid == null) return null;
+        return getUserCheckInsCollection(uid).document(checkInId).addSnapshotListener(listener);
     }
 }

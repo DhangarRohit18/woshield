@@ -6,11 +6,11 @@ import androidx.annotation.NonNull;
 
 import com.example.woshield.core.ResultCallback;
 import com.example.woshield.core.ServiceLocator;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.SetOptions;
+import com.google.firebase.firestore.WriteBatch;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -38,11 +38,11 @@ public class AdminModerationService {
     }
 
     private final Context appContext;
-    private final DatabaseReference rootRef;
+    private final FirebaseFirestore firestore;
 
     public AdminModerationService(@NonNull Context context) {
         this.appContext = context.getApplicationContext();
-        this.rootRef = FirebaseDatabase.getInstance().getReference();
+        this.firestore = FirebaseFirestore.getInstance();
     }
 
     public boolean isAuthorizedAdmin() {
@@ -55,13 +55,21 @@ public class AdminModerationService {
             return;
         }
         String newStatus = approve ? "approved" : "rejected";
-        Map<String, Object> updates = new HashMap<>();
-        updates.put("DangerZones/" + key + "/status", newStatus);
-        updates.put("communityReports/" + key + "/status", newStatus);
-        updates.put("communityReports/" + key + "/credibilityStatus", approve ? "VERIFIED" : "REJECTED");
-        updates.put("communityReports/" + key + "/moderatedAtMs", System.currentTimeMillis());
+        WriteBatch batch = firestore.batch();
 
-        rootRef.updateChildren(updates)
+        DocumentReference zoneRef = firestore.collection("DangerZones").document(key);
+        Map<String, Object> zoneUpdates = new HashMap<>();
+        zoneUpdates.put("status", newStatus);
+        batch.update(zoneRef, zoneUpdates);
+
+        DocumentReference reportRef = firestore.collection("communityReports").document(key);
+        Map<String, Object> reportUpdates = new HashMap<>();
+        reportUpdates.put("status", newStatus);
+        reportUpdates.put("credibilityStatus", approve ? "VERIFIED" : "REJECTED");
+        reportUpdates.put("moderatedAtMs", System.currentTimeMillis());
+        batch.set(reportRef, reportUpdates, SetOptions.merge());
+
+        batch.commit()
                 .addOnSuccessListener(unused -> callback.onSuccess(null))
                 .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
@@ -82,7 +90,8 @@ public class AdminModerationService {
         updates.put("lastVerifiedAt", System.currentTimeMillis());
         updates.put("expiresAt", expiresAtMs);
 
-        rootRef.child("SafePlaces").child(placeId).updateChildren(updates)
+        firestore.collection("SafePlaces").document(placeId)
+                .set(updates, SetOptions.merge())
                 .addOnSuccessListener(unused -> callback.onSuccess(null))
                 .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
@@ -92,46 +101,34 @@ public class AdminModerationService {
             callback.onError("Administrator authorization required.");
             return;
         }
-        rootRef.child("DangerZones").limitToLast(200).addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot dangerSnap) {
-                int pending = 0;
-                int approved = 0;
-                int rejected = 0;
-                for (DataSnapshot ds : dangerSnap.getChildren()) {
-                    String status = ds.child("status").getValue(String.class);
-                    if ("approved".equalsIgnoreCase(status)) approved++;
-                    else if ("rejected".equalsIgnoreCase(status)) rejected++;
-                    else pending++;
-                }
-                final int fp = pending;
-                final int fa = approved;
-                final int fr = rejected;
-
-                rootRef.child("SafePlaces").limitToLast(200).addListenerForSingleValueEvent(new ValueEventListener() {
-                    @Override
-                    public void onDataChange(@NonNull DataSnapshot safeSnap) {
-                        int verified = 0;
-                        for (DataSnapshot ds : safeSnap.getChildren()) {
-                            String vStatus = ds.child("verificationStatus").getValue(String.class);
-                            if ("VERIFIED".equalsIgnoreCase(vStatus)) {
-                                verified++;
-                            }
-                        }
-                        callback.onSuccess(new AggregatePlatformStats(fp, fa, fr, verified));
+        firestore.collection("DangerZones").limit(200).get()
+                .addOnSuccessListener(dangerSnap -> {
+                    int pending = 0;
+                    int approved = 0;
+                    int rejected = 0;
+                    for (DocumentSnapshot ds : dangerSnap.getDocuments()) {
+                        String status = ds.getString("status");
+                        if ("approved".equalsIgnoreCase(status)) approved++;
+                        else if ("rejected".equalsIgnoreCase(status)) rejected++;
+                        else pending++;
                     }
+                    final int fp = pending;
+                    final int fa = approved;
+                    final int fr = rejected;
 
-                    @Override
-                    public void onCancelled(@NonNull DatabaseError error) {
-                        callback.onSuccess(new AggregatePlatformStats(fp, fa, fr, 0));
-                    }
-                });
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                callback.onError(error.getMessage());
-            }
-        });
+                    firestore.collection("SafePlaces").limit(200).get()
+                            .addOnSuccessListener(safeSnap -> {
+                                int verified = 0;
+                                for (DocumentSnapshot ds : safeSnap.getDocuments()) {
+                                    String vStatus = ds.getString("verificationStatus");
+                                    if ("VERIFIED".equalsIgnoreCase(vStatus)) {
+                                        verified++;
+                                    }
+                                }
+                                callback.onSuccess(new AggregatePlatformStats(fp, fa, fr, verified));
+                            })
+                            .addOnFailureListener(e -> callback.onSuccess(new AggregatePlatformStats(fp, fa, fr, 0)));
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 }

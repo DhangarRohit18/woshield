@@ -38,11 +38,11 @@ import com.google.android.gms.maps.model.PolylineOptions;
 import com.google.android.gms.maps.model.RoundCap;
 import com.google.android.material.card.MaterialCardView;
 import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.CollectionReference;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -62,8 +62,8 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
     private boolean isOfflineMapMode = false;
     private FusedLocationProviderClient fusedLocationClient;
     private LatLng userLocation;
-    private DatabaseReference dangerZoneRef;
-    private ValueEventListener dangerZonesListener;
+    private CollectionReference dangerZoneRef;
+    private ListenerRegistration dangerZonesRegistration;
 
     private final List<LatLng> dangerZones = new ArrayList<>();
     private final List<Circle> dangerZoneCircles = new ArrayList<>();
@@ -101,7 +101,7 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
         }
 
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
-        dangerZoneRef = FirebaseDatabase.getInstance().getReference("DangerZones");
+        dangerZoneRef = FirebaseFirestore.getInstance().collection("DangerZones");
     }
 
     private void initViews() {
@@ -234,49 +234,45 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
     }
 
     private void loadDangerZones() {
-        dangerZonesListener = new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                dangerZones.clear();
-                for (Circle circle : dangerZoneCircles) {
-                    circle.remove();
-                }
-                dangerZoneCircles.clear();
-                for (Marker m : dangerZoneMarkers) {
-                    m.remove();
-                }
-                dangerZoneMarkers.clear();
+        dangerZonesRegistration = dangerZoneRef.addSnapshotListener((snapshot, error) -> {
+            if (error != null) {
+                Log.e(TAG, "Failed to load danger zones", error);
+                return;
+            }
+            if (snapshot == null || mMap == null) return;
+            dangerZones.clear();
+            for (Circle circle : dangerZoneCircles) {
+                circle.remove();
+            }
+            dangerZoneCircles.clear();
+            for (Marker m : dangerZoneMarkers) {
+                m.remove();
+            }
+            dangerZoneMarkers.clear();
 
-                for (DataSnapshot zoneSnapshot : snapshot.getChildren()) {
-                    Double lat = zoneSnapshot.child("latitude").getValue(Double.class);
-                    Double lng = zoneSnapshot.child("longitude").getValue(Double.class);
-                    if (lat != null && lng != null) {
-                        LatLng location = new LatLng(lat, lng);
-                        dangerZones.add(location);
+            for (DocumentSnapshot zoneSnapshot : snapshot.getDocuments()) {
+                Double lat = zoneSnapshot.getDouble("latitude");
+                Double lng = zoneSnapshot.getDouble("longitude");
+                if (lat != null && lng != null) {
+                    LatLng location = new LatLng(lat, lng);
+                    dangerZones.add(location);
 
-                        Circle circle = mMap.addCircle(new CircleOptions()
-                                .center(location)
-                                .radius(120)
-                                .strokeColor(0xFFFF0000)
-                                .fillColor(0x33FF0000));
-                        dangerZoneCircles.add(circle);
+                    Circle circle = mMap.addCircle(new CircleOptions()
+                            .center(location)
+                            .radius(120)
+                            .strokeColor(0xFFFF0000)
+                            .fillColor(0x33FF0000));
+                    dangerZoneCircles.add(circle);
 
-                        Marker marker = mMap.addMarker(new MarkerOptions()
-                                .position(location)
-                                .title("Danger Zone")
-                                .snippet("High-risk or dimly lit area")
-                                .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE)));
-                        if (marker != null) dangerZoneMarkers.add(marker);
-                    }
+                    Marker marker = mMap.addMarker(new MarkerOptions()
+                            .position(location)
+                            .title("Danger Zone")
+                            .snippet("High-risk or dimly lit area")
+                            .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE)));
+                    if (marker != null) dangerZoneMarkers.add(marker);
                 }
             }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                Log.e(TAG, "Failed to load danger zones", error.toException());
-            }
-        };
-        dangerZoneRef.addValueEventListener(dangerZonesListener);
+        });
     }
 
     private void loadSafePlacesAndPlotRoutes() {
@@ -286,39 +282,34 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
             return;
         }
 
-        DatabaseReference userRef = FirebaseDatabase.getInstance().getReference("Users").child(uid);
+        DocumentReference userRef = FirebaseFirestore.getInstance().collection("Users").document(uid);
 
         // 1. Fetch user's saved Safe Places (no synthetic demo fallback injection)
-        userRef.child("safePlaces").addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                safePlacesList.clear();
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    SafePlace place = ds.getValue(SafePlace.class);
-                    if (place != null) {
-                        if (place.getId() == null) place.setId(ds.getKey());
-                        safePlacesList.add(place);
+        userRef.collection("safePlaces").get()
+                .addOnSuccessListener(snapshot -> {
+                    safePlacesList.clear();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        SafePlace place = ds.toObject(SafePlace.class);
+                        if (place != null) {
+                            if (place.getId() == null) place.setId(ds.getId());
+                            safePlacesList.add(place);
+                        }
                     }
-                }
 
-                plotSafePlacesOnMap();
+                    plotSafePlacesOnMap();
 
-                // 2. Fetch routines or plot active routine
-                if (activeRoutine != null) {
-                    plotSingleRoutineRoute(activeRoutine);
-                } else {
-                    loadAllRoutinesAndPlot(userRef);
-                }
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                Log.e(TAG, "Failed to load safe places", error.toException());
-                if (activeRoutine != null) {
-                    plotSingleRoutineRoute(activeRoutine);
-                }
-            }
-        });
+                    if (activeRoutine != null) {
+                        plotSingleRoutineRoute(activeRoutine);
+                    } else {
+                        loadAllRoutinesAndPlot(userRef);
+                    }
+                })
+                .addOnFailureListener(error -> {
+                    Log.e(TAG, "Failed to load safe places", error);
+                    if (activeRoutine != null) {
+                        plotSingleRoutineRoute(activeRoutine);
+                    }
+                });
     }
 
     private void plotSafePlacesOnMap() {
@@ -406,31 +397,25 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
         }
     }
 
-    private void loadAllRoutinesAndPlot(DatabaseReference userRef) {
-        userRef.child("routines").addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                allRoutinesList.clear();
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    Routine r = ds.getValue(Routine.class);
-                    if (r != null) {
-                        if (r.getId() == null) r.setId(ds.getKey());
-                        allRoutinesList.add(r);
+    private void loadAllRoutinesAndPlot(DocumentReference userRef) {
+        userRef.collection("routines").get()
+                .addOnSuccessListener(snapshot -> {
+                    allRoutinesList.clear();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        Routine r = ds.toObject(Routine.class);
+                        if (r != null) {
+                            if (r.getId() == null) r.setId(ds.getId());
+                            allRoutinesList.add(r);
+                        }
                     }
-                }
 
-                if (allRoutinesList.isEmpty()) {
-                    Toast.makeText(MapsActivity.this, "No saved routines yet. Add a routine to view route overlays.", Toast.LENGTH_SHORT).show();
-                }
+                    if (allRoutinesList.isEmpty()) {
+                        Toast.makeText(MapsActivity.this, "No saved routines yet. Add a routine to view route overlays.", Toast.LENGTH_SHORT).show();
+                    }
 
-                plotAllRoutines();
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                Log.e(TAG, "Failed to load routines", error.toException());
-            }
-        });
+                    plotAllRoutines();
+                })
+                .addOnFailureListener(error -> Log.e(TAG, "Failed to load routines", error));
     }
 
     private void plotAllRoutines() {
@@ -635,8 +620,7 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
     }
 
     private void addDangerZone(LatLng latLng) {
-        String key = dangerZoneRef.push().getKey();
-        if (key == null) return;
+        String key = dangerZoneRef.document().getId();
         String email = SessionManager.getUserEmail(this);
         if (email.isEmpty()) {
             Toast.makeText(this, "Sign in required to submit danger zones", Toast.LENGTH_SHORT).show();
@@ -649,7 +633,7 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
                 latLng.latitude,
                 latLng.longitude
         );
-        dangerZoneRef.child(key).setValue(zone)
+        dangerZoneRef.document(key).set(zone)
                 .addOnSuccessListener(aVoid -> Toast.makeText(this, "Danger zone submitted for moderation", Toast.LENGTH_SHORT).show())
                 .addOnFailureListener(e -> Toast.makeText(this, "Failed to add: " + e.getMessage(), Toast.LENGTH_SHORT).show());
     }
@@ -657,8 +641,9 @@ public class MapsActivity extends FragmentActivity implements OnMapReadyCallback
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (dangerZoneRef != null && dangerZonesListener != null) {
-            dangerZoneRef.removeEventListener(dangerZonesListener);
+        if (dangerZonesRegistration != null) {
+            dangerZonesRegistration.remove();
+            dangerZonesRegistration = null;
         }
     }
 }

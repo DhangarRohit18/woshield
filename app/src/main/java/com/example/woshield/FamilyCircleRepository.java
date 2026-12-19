@@ -7,31 +7,34 @@ import androidx.annotation.Nullable;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.Query;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.EventListener;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.firestore.Query;
+import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.firestore.WriteBatch;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Repository for managing consent-based circle invitations, accepted memberships,
- * granular permissions, and authorized ward observation.
+ * granular permissions, and authorized ward observation in Cloud Firestore.
  */
 public class FamilyCircleRepository {
     private static final String TAG = "FamilyCircleRepo";
 
-    private static final String NODE_INVITATIONS = "invitations";
-    private static final String NODE_INVITES_BY_EMAIL = "invitations_by_email";
-    private static final String NODE_CIRCLE_MEMBERS = "circle_members";
-    private static final String NODE_USER_WARDS = "user_wards";
-    private static final String NODE_USERS = "Users";
-    private static final String NODE_LIVE_LOCATIONS = "LiveLocations";
+    private static final String COLLECTION_INVITATIONS = "invitations";
+    private static final String COLLECTION_CIRCLE_MEMBERS = "circle_members";
+    private static final String SUBCOLLECTION_MEMBERS = "members";
+    private static final String COLLECTION_USER_WARDS = "user_wards";
+    private static final String SUBCOLLECTION_WARDS = "wards";
+    private static final String COLLECTION_USERS = "Users";
+    private static final String COLLECTION_LIVE_LOCATIONS = "LiveLocations";
 
-    private final DatabaseReference rootRef;
+    private final FirebaseFirestore firestore;
     private final FirebaseAuth auth;
 
     public interface RepositoryCallback<T> {
@@ -40,7 +43,7 @@ public class FamilyCircleRepository {
     }
 
     public FamilyCircleRepository() {
-        this.rootRef = FirebaseDatabase.getInstance().getReference();
+        this.firestore = FirebaseFirestore.getInstance();
         this.auth = FirebaseAuth.getInstance();
     }
 
@@ -54,11 +57,6 @@ public class FamilyCircleRepository {
     public String getCurrentUserEmail() {
         FirebaseUser user = auth.getCurrentUser();
         return user != null ? user.getEmail() : null;
-    }
-
-    private String sanitizeEmail(String email) {
-        if (email == null) return "";
-        return email.toLowerCase().trim().replace(".", ",");
     }
 
     /**
@@ -79,7 +77,7 @@ public class FamilyCircleRepository {
         String senderName = currentUser.getDisplayName() != null && !currentUser.getDisplayName().isEmpty()
                 ? currentUser.getDisplayName() : senderEmail.split("@")[0];
 
-        String cleanRecipientEmail = recipientEmail.toLowerCase().trim();
+        String cleanRecipientEmail = recipientEmail.toLowerCase(Locale.US).trim();
         if (cleanRecipientEmail.isEmpty()) {
             if (callback != null) callback.onError("Recipient email is required.");
             return;
@@ -90,9 +88,7 @@ public class FamilyCircleRepository {
             return;
         }
 
-        DatabaseReference inviteRef = rootRef.child(NODE_INVITATIONS).push();
-        String inviteId = inviteRef.getKey();
-
+        String inviteId = firestore.collection(COLLECTION_INVITATIONS).document().getId();
         CircleInvitation invitation = new CircleInvitation(
                 inviteId,
                 senderUid,
@@ -103,12 +99,8 @@ public class FamilyCircleRepository {
                 permissions
         );
 
-        inviteRef.setValue(invitation)
+        firestore.collection(COLLECTION_INVITATIONS).document(inviteId).set(invitation)
                 .addOnSuccessListener(aVoid -> {
-                    // Index by recipient email for rapid lookup
-                    String sanitizedEmail = sanitizeEmail(cleanRecipientEmail);
-                    rootRef.child(NODE_INVITES_BY_EMAIL).child(sanitizedEmail).child(inviteId).setValue(true);
-
                     Log.d(TAG, "Invitation sent successfully: " + inviteId);
                     if (callback != null) callback.onSuccess(invitation);
                 })
@@ -123,63 +115,31 @@ public class FamilyCircleRepository {
      */
     public void getPendingInvitationsForMe(@NonNull RepositoryCallback<List<CircleInvitation>> callback) {
         String myEmail = getCurrentUserEmail();
-        if (myEmail == null || myEmail.isEmpty()) {
+        if (myEmail == null || myEmail.trim().isEmpty()) {
             callback.onError("User email unavailable.");
             return;
         }
 
-        String sanitizedEmail = sanitizeEmail(myEmail);
-        rootRef.child(NODE_INVITES_BY_EMAIL).child(sanitizedEmail)
-                .addListenerForSingleValueEvent(new ValueEventListener() {
-                    @Override
-                    public void onDataChange(@NonNull DataSnapshot snapshot) {
-                        List<CircleInvitation> results = new ArrayList<>();
-                        if (!snapshot.exists() || snapshot.getChildrenCount() == 0) {
-                            callback.onSuccess(results);
-                            return;
-                        }
-
-                        final long totalCount = snapshot.getChildrenCount();
-                        final int[] processed = {0};
-
-                        for (DataSnapshot child : snapshot.getChildren()) {
-                            String inviteId = child.getKey();
-                            if (inviteId == null) continue;
-
-                            rootRef.child(NODE_INVITATIONS).child(inviteId)
-                                    .addListenerForSingleValueEvent(new ValueEventListener() {
-                                        @Override
-                                        public void onDataChange(@NonNull DataSnapshot inviteSnap) {
-                                            CircleInvitation inv = inviteSnap.getValue(CircleInvitation.class);
-                                            if (inv != null && CircleInvitation.STATUS_PENDING.equals(inv.getStatus()) && !inv.isExpired()) {
-                                                results.add(inv);
-                                            }
-                                            processed[0]++;
-                                            if (processed[0] >= totalCount) {
-                                                callback.onSuccess(results);
-                                            }
-                                        }
-
-                                        @Override
-                                        public void onCancelled(@NonNull DatabaseError error) {
-                                            processed[0]++;
-                                            if (processed[0] >= totalCount) {
-                                                callback.onSuccess(results);
-                                            }
-                                        }
-                                    });
+        String cleanEmail = myEmail.toLowerCase(Locale.US).trim();
+        firestore.collection(COLLECTION_INVITATIONS)
+                .whereEqualTo("recipientEmail", cleanEmail)
+                .whereEqualTo("status", CircleInvitation.STATUS_PENDING)
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    List<CircleInvitation> results = new ArrayList<>();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        CircleInvitation inv = ds.toObject(CircleInvitation.class);
+                        if (inv != null && CircleInvitation.STATUS_PENDING.equals(inv.getStatus()) && !inv.isExpired()) {
+                            results.add(inv);
                         }
                     }
-
-                    @Override
-                    public void onCancelled(@NonNull DatabaseError error) {
-                        callback.onError(error.getMessage());
-                    }
-                });
+                    callback.onSuccess(results);
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     /**
-     * Accepts a pending invitation. Establishes the authenticated bidirectional membership.
+     * Accepts a pending invitation. Establishes the authenticated bidirectional membership atomically.
      */
     public void acceptInvitation(@NonNull CircleInvitation invitation, @NonNull RepositoryCallback<Void> callback) {
         FirebaseUser currentUser = auth.getCurrentUser();
@@ -196,40 +156,36 @@ public class FamilyCircleRepository {
         String senderUid = invitation.getSenderUid();
         String inviteId = invitation.getInvitationId();
 
-        // 1. Update invitation status
         invitation.setStatus(CircleInvitation.STATUS_ACCEPTED);
         invitation.setRecipientUid(myUid);
         invitation.setRespondedAt(System.currentTimeMillis());
 
-        rootRef.child(NODE_INVITATIONS).child(inviteId).setValue(invitation)
-                .addOnSuccessListener(aVoid -> {
-                    // Remove from pending email index
-                    String sanitizedEmail = sanitizeEmail(myEmail);
-                    rootRef.child(NODE_INVITES_BY_EMAIL).child(sanitizedEmail).child(inviteId).removeValue();
+        FamilyMember memberRecord = new FamilyMember(
+                myUid,
+                myName,
+                myEmail,
+                invitation.getRecipientPhone(),
+                invitation.getPermissions()
+        );
+        memberRecord.setInvitationId(inviteId);
 
-                    // 2. Establish sender's circle member record (sender shares with me)
-                    FamilyMember memberRecord = new FamilyMember(
-                            myUid,
-                            myName,
-                            myEmail,
-                            invitation.getRecipientPhone(),
-                            invitation.getPermissions()
-                    );
-                    memberRecord.setInvitationId(inviteId);
-                    rootRef.child(NODE_CIRCLE_MEMBERS).child(senderUid).child(myUid).setValue(memberRecord);
+        FamilyMember wardRecord = new FamilyMember(
+                senderUid,
+                invitation.getSenderName(),
+                invitation.getSenderEmail(),
+                "",
+                invitation.getPermissions()
+        );
 
-                    // 3. Establish my protected ward record (I monitor sender)
-                    FamilyMember wardRecord = new FamilyMember(
-                            senderUid,
-                            invitation.getSenderName(),
-                            invitation.getSenderEmail(),
-                            "",
-                            invitation.getPermissions()
-                    );
-                    rootRef.child(NODE_USER_WARDS).child(myUid).child(senderUid).setValue(wardRecord)
-                            .addOnSuccessListener(v -> callback.onSuccess(null))
-                            .addOnFailureListener(e -> callback.onError(e.getMessage()));
-                })
+        WriteBatch batch = firestore.batch();
+        batch.set(firestore.collection(COLLECTION_INVITATIONS).document(inviteId), invitation);
+        batch.set(firestore.collection(COLLECTION_CIRCLE_MEMBERS).document(senderUid)
+                .collection(SUBCOLLECTION_MEMBERS).document(myUid), memberRecord);
+        batch.set(firestore.collection(COLLECTION_USER_WARDS).document(myUid)
+                .collection(SUBCOLLECTION_WARDS).document(senderUid), wardRecord);
+
+        batch.commit()
+                .addOnSuccessListener(v -> callback.onSuccess(null))
                 .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
@@ -241,17 +197,13 @@ public class FamilyCircleRepository {
         invitation.setStatus(CircleInvitation.STATUS_REJECTED);
         invitation.setRespondedAt(System.currentTimeMillis());
 
-        rootRef.child(NODE_INVITATIONS).child(inviteId).setValue(invitation)
-                .addOnSuccessListener(aVoid -> {
-                    String sanitizedEmail = sanitizeEmail(invitation.getRecipientEmail());
-                    rootRef.child(NODE_INVITES_BY_EMAIL).child(sanitizedEmail).child(inviteId).removeValue();
-                    callback.onSuccess(null);
-                })
+        firestore.collection(COLLECTION_INVITATIONS).document(inviteId).set(invitation)
+                .addOnSuccessListener(aVoid -> callback.onSuccess(null))
                 .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     /**
-     * Revokes a membership. Both parties immediately lose access to each other's live records.
+     * Revokes a membership atomically. Both parties immediately lose access to each other's live records.
      */
     public void revokeMembership(@NonNull String targetUid, @NonNull RepositoryCallback<Void> callback) {
         String myUid = getCurrentUserId();
@@ -260,12 +212,17 @@ public class FamilyCircleRepository {
             return;
         }
 
-        // Remove from both directions
-        rootRef.child(NODE_CIRCLE_MEMBERS).child(myUid).child(targetUid).removeValue();
-        rootRef.child(NODE_USER_WARDS).child(targetUid).child(myUid).removeValue();
+        WriteBatch batch = firestore.batch();
+        batch.delete(firestore.collection(COLLECTION_CIRCLE_MEMBERS).document(myUid)
+                .collection(SUBCOLLECTION_MEMBERS).document(targetUid));
+        batch.delete(firestore.collection(COLLECTION_USER_WARDS).document(targetUid)
+                .collection(SUBCOLLECTION_WARDS).document(myUid));
+        batch.delete(firestore.collection(COLLECTION_USER_WARDS).document(myUid)
+                .collection(SUBCOLLECTION_WARDS).document(targetUid));
+        batch.delete(firestore.collection(COLLECTION_CIRCLE_MEMBERS).document(targetUid)
+                .collection(SUBCOLLECTION_MEMBERS).document(myUid));
 
-        rootRef.child(NODE_USER_WARDS).child(myUid).child(targetUid).removeValue();
-        rootRef.child(NODE_CIRCLE_MEMBERS).child(targetUid).child(myUid).removeValue()
+        batch.commit()
                 .addOnSuccessListener(aVoid -> callback.onSuccess(null))
                 .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
@@ -280,62 +237,47 @@ public class FamilyCircleRepository {
             return;
         }
 
-        rootRef.child(NODE_USER_WARDS).child(myUid).addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                List<FamilyMember> wards = new ArrayList<>();
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    FamilyMember member = ds.getValue(FamilyMember.class);
-                    if (member != null && (member.getPermissions() == null || !member.getPermissions().isExpired())) {
-                        wards.add(member);
+        firestore.collection(COLLECTION_USER_WARDS).document(myUid).collection(SUBCOLLECTION_WARDS).get()
+                .addOnSuccessListener(snapshot -> {
+                    List<FamilyMember> wards = new ArrayList<>();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        FamilyMember member = ds.toObject(FamilyMember.class);
+                        if (member != null && (member.getPermissions() == null || !member.getPermissions().isExpired())) {
+                            wards.add(member);
+                        }
                     }
-                }
-                callback.onSuccess(wards);
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                callback.onError(error.getMessage());
-            }
-        });
+                    callback.onSuccess(wards);
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     /**
      * Realtime observation of ward's live location (if authorized).
      */
-    public ValueEventListener listenToWardLocation(@NonNull String wardUid, @NonNull ValueEventListener listener) {
-        DatabaseReference locRef = rootRef.child(NODE_LIVE_LOCATIONS).child(wardUid);
-        locRef.addValueEventListener(listener);
-        return listener;
-    }
-
-    public void removeWardLocationListener(@NonNull String wardUid, @NonNull ValueEventListener listener) {
-        rootRef.child(NODE_LIVE_LOCATIONS).child(wardUid).removeEventListener(listener);
+    public ListenerRegistration listenToWardLocation(@NonNull String wardUid,
+                                                     @NonNull EventListener<DocumentSnapshot> listener) {
+        return firestore.collection(COLLECTION_LIVE_LOCATIONS).document(wardUid)
+                .addSnapshotListener(listener);
     }
 
     /**
      * Realtime observation of ward's latest Check-In status.
      */
-    public ValueEventListener listenToWardLatestCheckIn(@NonNull String wardUid, @NonNull ValueEventListener listener) {
-        Query query = rootRef.child(NODE_USERS).child(wardUid).child("checkIns").limitToLast(1);
-        query.addValueEventListener(listener);
-        return listener;
-    }
-
-    public void removeWardCheckInListener(@NonNull String wardUid, @NonNull ValueEventListener listener) {
-        rootRef.child(NODE_USERS).child(wardUid).child("checkIns").removeEventListener(listener);
+    public ListenerRegistration listenToWardLatestCheckIn(@NonNull String wardUid,
+                                                          @NonNull EventListener<QuerySnapshot> listener) {
+        return firestore.collection(COLLECTION_USERS).document(wardUid).collection("checkIns")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(1)
+                .addSnapshotListener(listener);
     }
 
     /**
      * Realtime observation of ward's alerts (SOS, assistance, missed check-in).
      */
-    public ValueEventListener listenToWardAlerts(@NonNull String wardUid, @NonNull ValueEventListener listener) {
-        Query query = rootRef.child("alerts").child(wardUid).limitToLast(5);
-        query.addValueEventListener(listener);
-        return listener;
-    }
-
-    public void removeWardAlertsListener(@NonNull String wardUid, @NonNull ValueEventListener listener) {
-        rootRef.child("alerts").child(wardUid).removeEventListener(listener);
+    public ListenerRegistration listenToWardAlerts(@NonNull String wardUid,
+                                                   @NonNull EventListener<QuerySnapshot> listener) {
+        return firestore.collection(COLLECTION_USERS).document(wardUid).collection("alerts")
+                .limit(15)
+                .addSnapshotListener(listener);
     }
 }

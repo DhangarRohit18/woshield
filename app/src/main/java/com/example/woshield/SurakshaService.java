@@ -32,11 +32,9 @@ import com.google.android.gms.location.LocationRequest;
 import com.google.android.gms.location.LocationResult;
 import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -57,8 +55,8 @@ public class SurakshaService extends Service {
     private Intent speechRecognizerIntent;
     private SurakshaVoiceAI voiceAI;
     private FusedLocationProviderClient fusedLocationClient;
-    private DatabaseReference databaseReference;
-    private DatabaseReference dangerZonesRef;
+    private FirebaseFirestore firestore;
+    private ListenerRegistration dangerZonesRegistration;
 
     private List<Dataholder> approvedRedZones = new ArrayList<>();
     private boolean isInRedZone = false;
@@ -76,8 +74,7 @@ public class SurakshaService extends Service {
         CloudinaryHelper.init(this);
         voiceAI = new SurakshaVoiceAI();
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
-        databaseReference = FirebaseDatabase.getInstance().getReference("emergency_logs");
-        dangerZonesRef = FirebaseDatabase.getInstance().getReference("DangerZones");
+        firestore = FirebaseFirestore.getInstance();
 
         initializeSpeechRecognizer();
         loadRedZones();
@@ -85,20 +82,18 @@ public class SurakshaService extends Service {
     }
 
     private void loadRedZones() {
-        dangerZonesRef.addValueEventListener(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                approvedRedZones.clear();
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    Dataholder d = ds.getValue(Dataholder.class);
-                    if (d != null && "approved".equals(d.getStatus())) {
-                        approvedRedZones.add(d);
+        dangerZonesRegistration = firestore.collection("DangerZones")
+                .addSnapshotListener((snapshot, error) -> {
+                    if (error != null || snapshot == null) return;
+                    approvedRedZones.clear();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        Dataholder d = ds.toObject(Dataholder.class);
+                        if (d != null && "approved".equals(d.getStatus())) {
+                            approvedRedZones.add(d);
+                        }
                     }
-                }
-                Log.d(TAG, "Red Zones loaded: " + approvedRedZones.size());
-            }
-            @Override public void onCancelled(@NonNull DatabaseError error) {}
-        });
+                    Log.d(TAG, "Red Zones loaded: " + approvedRedZones.size());
+                });
     }
 
     private void startLocationTracking() {
@@ -324,6 +319,10 @@ public class SurakshaService extends Service {
         stopListening();
         if (speechRecognizer != null) speechRecognizer.destroy();
         if (fusedLocationClient != null) fusedLocationClient.removeLocationUpdates(locationCallback);
+        if (dangerZonesRegistration != null) {
+            dangerZonesRegistration.remove();
+            dangerZonesRegistration = null;
+        }
         if (mediaRecorder != null) {
             mediaRecorder.release();
             mediaRecorder = null;

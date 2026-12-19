@@ -7,28 +7,25 @@ import androidx.annotation.Nullable;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.Query;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.CollectionReference;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.Query;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
  * Repository for recording Safety Intelligence decisions and bridging
- * recommendations with Smart Check-In dispatches.
+ * recommendations with Smart Check-In dispatches in Cloud Firestore.
  * Target path: Users/{uid}/safety_decisions/{decisionId}
  */
 public class SafetyDecisionRepository {
     private static final String TAG = "SafetyDecisionRepo";
-    private static final String NODE_USERS = "Users";
-    private static final String NODE_SAFETY_DECISIONS = "safety_decisions";
+    private static final String COLLECTION_USERS = "Users";
+    private static final String COLLECTION_SAFETY_DECISIONS = "safety_decisions";
 
-    private final DatabaseReference rootRef;
+    private final FirebaseFirestore firestore;
     private final FirebaseAuth auth;
 
     public interface RepositoryCallback<T> {
@@ -37,7 +34,7 @@ public class SafetyDecisionRepository {
     }
 
     public SafetyDecisionRepository() {
-        this.rootRef = FirebaseDatabase.getInstance().getReference();
+        this.firestore = FirebaseFirestore.getInstance();
         this.auth = FirebaseAuth.getInstance();
     }
 
@@ -47,8 +44,8 @@ public class SafetyDecisionRepository {
         return user != null ? user.getUid() : null;
     }
 
-    private DatabaseReference getUserDecisionsRef(String uid) {
-        return rootRef.child(NODE_USERS).child(uid).child(NODE_SAFETY_DECISIONS);
+    private CollectionReference getUserDecisionsCollection(String uid) {
+        return firestore.collection(COLLECTION_USERS).document(uid).collection(COLLECTION_SAFETY_DECISIONS);
     }
 
     /**
@@ -62,13 +59,14 @@ public class SafetyDecisionRepository {
         }
 
         decision.setOwnerUid(uid);
+        CollectionReference decisionsRef = getUserDecisionsCollection(uid);
         String decisionId = decision.getDecisionId();
         if (decisionId == null || decisionId.isEmpty()) {
-            decisionId = getUserDecisionsRef(uid).push().getKey();
+            decisionId = decisionsRef.document().getId();
             decision.setDecisionId(decisionId);
         }
 
-        getUserDecisionsRef(uid).child(decisionId).setValue(decision)
+        decisionsRef.document(decisionId).set(decision)
                 .addOnSuccessListener(aVoid -> {
                     if (callback != null) callback.onSuccess(null);
                 })
@@ -88,26 +86,23 @@ public class SafetyDecisionRepository {
             return;
         }
 
-        Query query = getUserDecisionsRef(uid).orderByChild("timestamp").limitToLast(1);
-        query.addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                SafetyDecision recent = null;
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    recent = ds.getValue(SafetyDecision.class);
-                }
-                callback.onSuccess(recent);
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                callback.onError(error.getMessage());
-            }
-        });
+        getUserDecisionsCollection(uid)
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .limit(1)
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    SafetyDecision recent = null;
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        recent = ds.toObject(SafetyDecision.class);
+                        break;
+                    }
+                    callback.onSuccess(recent);
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     /**
-     * Retrieves recent decision history (up to limit).
+     * Retrieves recent decision history (up to limit), newest first.
      */
     public void getDecisionHistory(int limit, @NonNull RepositoryCallback<List<SafetyDecision>> callback) {
         String uid = getCurrentUserId();
@@ -116,26 +111,21 @@ public class SafetyDecisionRepository {
             return;
         }
 
-        Query query = getUserDecisionsRef(uid).orderByChild("timestamp").limitToLast(Math.max(1, limit));
-        query.addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                List<SafetyDecision> list = new ArrayList<>();
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    SafetyDecision d = ds.getValue(SafetyDecision.class);
-                    if (d != null) {
-                        list.add(d);
+        getUserDecisionsCollection(uid)
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .limit(Math.max(1, limit))
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    List<SafetyDecision> list = new ArrayList<>();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        SafetyDecision d = ds.toObject(SafetyDecision.class);
+                        if (d != null) {
+                            list.add(d);
+                        }
                     }
-                }
-                Collections.reverse(list); // Newest first
-                callback.onSuccess(list);
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                callback.onError(error.getMessage());
-            }
-        });
+                    callback.onSuccess(list);
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
     }
 
     /**
@@ -157,7 +147,7 @@ public class SafetyDecisionRepository {
             return;
         }
 
-        long deadlineAt = System.currentTimeMillis() + (5 * 60 * 1000L); // 5 min deadline
+        long deadlineAt = System.currentTimeMillis() + (5 * 60 * 1000L);
         CheckIn checkIn = new CheckIn(
                 null,
                 uid,
@@ -194,7 +184,8 @@ public class SafetyDecisionRepository {
             return;
         }
 
-        getUserDecisionsRef(uid).child(decisionId).child("dismissed").setValue(true)
+        getUserDecisionsCollection(uid).document(decisionId)
+                .update("dismissed", true)
                 .addOnSuccessListener(aVoid -> {
                     if (callback != null) callback.onSuccess(null);
                 })

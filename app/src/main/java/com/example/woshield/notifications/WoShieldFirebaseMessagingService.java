@@ -14,7 +14,8 @@ import com.example.woshield.FamilyDashboardActivity;
 import com.example.woshield.HomePage;
 import com.example.woshield.R;
 import com.example.woshield.core.ServiceLocator;
-import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.SetOptions;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 
@@ -36,10 +37,11 @@ public class WoShieldFirebaseMessagingService extends FirebaseMessagingService {
         if (uid == null || uid.trim().isEmpty()) {
             return;
         }
-        FirebaseDatabase.getInstance().getReference("Users")
-                .child(uid)
-                .child("fcmToken")
-                .setValue(token)
+        java.util.Map<String, Object> tokenUpdate = new java.util.HashMap<>();
+        tokenUpdate.put("fcmToken", token);
+        FirebaseFirestore.getInstance().collection("Users")
+                .document(uid)
+                .set(tokenUpdate, SetOptions.merge())
                 .addOnFailureListener(e -> Log.w(TAG, "Failed persisting FCM token: " + e.getMessage()));
     }
 

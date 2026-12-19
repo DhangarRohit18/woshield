@@ -28,9 +28,8 @@ import com.google.android.material.floatingactionbutton.ExtendedFloatingActionBu
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.ListenerRegistration;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -65,9 +64,9 @@ public class FamilyDashboardActivity extends AppCompatActivity {
     private final List<CircleInvitation> pendingInvitationsList = new ArrayList<>();
 
     // Realtime Listeners Map for clean lifecycle management
-    private final Map<String, ValueEventListener> locationListeners = new HashMap<>();
-    private final Map<String, ValueEventListener> checkInListeners = new HashMap<>();
-    private final Map<String, ValueEventListener> alertsListeners = new HashMap<>();
+    private final Map<String, ListenerRegistration> locationListeners = new HashMap<>();
+    private final Map<String, ListenerRegistration> checkInListeners = new HashMap<>();
+    private final Map<String, ListenerRegistration> alertsListeners = new HashMap<>();
 
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("hh:mm a", Locale.getDefault());
 
@@ -234,95 +233,80 @@ public class FamilyDashboardActivity extends AppCompatActivity {
 
         // 1. Live Location Listener (if authorized)
         if (perms != null && perms.isCanViewLocation()) {
-            ValueEventListener locListener = new ValueEventListener() {
-                @Override
-                public void onDataChange(@NonNull DataSnapshot snapshot) {
-                    if (isFinishing() || isDestroyed()) return;
-                    if (snapshot.exists()) {
-                        Double lat = snapshot.child("latitude").getValue(Double.class);
-                        Double lon = snapshot.child("longitude").getValue(Double.class);
-                        if (lat != null && lon != null) {
-                            ward.setLatitude(lat);
-                            ward.setLongitude(lon);
-                            ward.setSharingActive(true);
-                            ward.setLocationTimestamp(System.currentTimeMillis());
-                            adapter.notifyDataSetChanged();
-                        }
-                    }
+            ListenerRegistration locReg = circleRepository.listenToWardLocation(wardUid, (snapshot, error) -> {
+                if (error != null) {
+                    Log.w(TAG, "Location listener cancelled for: " + wardUid, error);
+                    return;
                 }
-
-                @Override
-                public void onCancelled(@NonNull DatabaseError error) {
-                    Log.w(TAG, "Location listener cancelled for: " + wardUid);
+                if (isFinishing() || isDestroyed() || snapshot == null || !snapshot.exists()) return;
+                Double lat = snapshot.getDouble("latitude");
+                Double lon = snapshot.getDouble("longitude");
+                if (lat != null && lon != null) {
+                    ward.setLatitude(lat);
+                    ward.setLongitude(lon);
+                    ward.setSharingActive(true);
+                    ward.setLocationTimestamp(System.currentTimeMillis());
+                    adapter.notifyDataSetChanged();
                 }
-            };
-            circleRepository.listenToWardLocation(wardUid, locListener);
-            locationListeners.put(wardUid, locListener);
+            });
+            locationListeners.put(wardUid, locReg);
         }
 
         // 2. Check-In Status Listener (if authorized)
         if (perms != null && perms.isCanViewStatus()) {
-            ValueEventListener checkInListener = new ValueEventListener() {
-                @Override
-                public void onDataChange(@NonNull DataSnapshot snapshot) {
-                    if (isFinishing() || isDestroyed()) return;
-                    for (DataSnapshot child : snapshot.getChildren()) {
-                        CheckIn checkIn = child.getValue(CheckIn.class);
-                        if (checkIn != null) {
-                            applyCheckInToWard(ward, checkIn);
-                            adapter.notifyDataSetChanged();
-                        }
+            ListenerRegistration checkInReg = circleRepository.listenToWardLatestCheckIn(wardUid, (snapshot, error) -> {
+                if (error != null) {
+                    Log.w(TAG, "Check-in listener cancelled for: " + wardUid, error);
+                    return;
+                }
+                if (isFinishing() || isDestroyed() || snapshot == null) return;
+                for (DocumentSnapshot child : snapshot.getDocuments()) {
+                    CheckIn checkIn = child.toObject(CheckIn.class);
+                    if (checkIn != null) {
+                        applyCheckInToWard(ward, checkIn);
+                        adapter.notifyDataSetChanged();
                     }
                 }
-
-                @Override
-                public void onCancelled(@NonNull DatabaseError error) {
-                    Log.w(TAG, "Check-in listener cancelled for: " + wardUid);
-                }
-            };
-            circleRepository.listenToWardLatestCheckIn(wardUid, checkInListener);
-            checkInListeners.put(wardUid, checkInListener);
+            });
+            checkInListeners.put(wardUid, checkInReg);
         }
 
         // 3. Alerts Listener (if authorized for SOS or Assistance)
         if (perms != null && (perms.isCanReceiveSos() || perms.isCanReceiveAssistance() || perms.isCanReceiveMissedCheckIns())) {
-            ValueEventListener alertListener = new ValueEventListener() {
-                @Override
-                public void onDataChange(@NonNull DataSnapshot snapshot) {
-                    if (isFinishing() || isDestroyed()) return;
-                    for (DataSnapshot child : snapshot.getChildren()) {
-                        String alertId = child.getKey();
-                        String statusMsg = child.child("status").getValue(String.class);
-                        String ackStatus = child.child("ackStatus").getValue(String.class);
+            ListenerRegistration alertReg = circleRepository.listenToWardAlerts(wardUid, (snapshot, error) -> {
+                if (error != null) {
+                    Log.w(TAG, "Alerts listener cancelled for: " + wardUid, error);
+                    return;
+                }
+                if (isFinishing() || isDestroyed() || snapshot == null) return;
+                for (DocumentSnapshot child : snapshot.getDocuments()) {
+                    String alertId = child.getId();
+                    String statusMsg = child.getString("status");
+                    String ackStatus = child.getString("ackStatus");
 
-                        // If unacknowledged emergency or recent alert
-                        if (statusMsg != null && !FamilyAlert.STATUS_ACKNOWLEDGED.equals(ackStatus)) {
-                            Double lat = child.child("latitude").getValue(Double.class);
-                            Double lon = child.child("longitude").getValue(Double.class);
-                            String audioUrl = child.child("audioUrl").getValue(String.class);
+                    if (statusMsg != null
+                            && !FamilyAlert.STATUS_ACKNOWLEDGED.equalsIgnoreCase(statusMsg)
+                            && !FamilyAlert.STATUS_RESOLVED.equalsIgnoreCase(statusMsg)
+                            && !FamilyAlert.STATUS_ACKNOWLEDGED.equalsIgnoreCase(ackStatus)) {
+                        Double lat = child.getDouble("latitude");
+                        Double lon = child.getDouble("longitude");
+                        String audioUrl = child.getString("audioUrl");
 
-                            FamilyAlert alert = new FamilyAlert(
-                                    alertId,
-                                    wardUid,
-                                    ward.getDisplayName(),
-                                    statusMsg.contains("SOS") ? FamilyAlert.TYPE_SOS : FamilyAlert.TYPE_ASSISTANCE,
-                                    statusMsg,
-                                    lat != null ? lat : 0,
-                                    lon != null ? lon : 0,
-                                    audioUrl
-                            );
-                            displayActiveEmergencyAlert(alert);
-                        }
+                        FamilyAlert alert = new FamilyAlert(
+                                alertId,
+                                wardUid,
+                                ward.getDisplayName(),
+                                statusMsg.contains("SOS") ? FamilyAlert.TYPE_SOS : FamilyAlert.TYPE_ASSISTANCE,
+                                statusMsg,
+                                lat != null ? lat : 0,
+                                lon != null ? lon : 0,
+                                audioUrl
+                        );
+                        displayActiveEmergencyAlert(alert);
                     }
                 }
-
-                @Override
-                public void onCancelled(@NonNull DatabaseError error) {
-                    Log.w(TAG, "Alerts listener cancelled for: " + wardUid);
-                }
-            };
-            circleRepository.listenToWardAlerts(wardUid, alertListener);
-            alertsListeners.put(wardUid, alertListener);
+            });
+            alertsListeners.put(wardUid, alertReg);
         }
     }
 
@@ -565,18 +549,18 @@ public class FamilyDashboardActivity extends AppCompatActivity {
     }
 
     private void cleanupRealtimeListeners() {
-        for (Map.Entry<String, ValueEventListener> entry : locationListeners.entrySet()) {
-            circleRepository.removeWardLocationListener(entry.getKey(), entry.getValue());
+        for (ListenerRegistration reg : locationListeners.values()) {
+            if (reg != null) reg.remove();
         }
         locationListeners.clear();
 
-        for (Map.Entry<String, ValueEventListener> entry : checkInListeners.entrySet()) {
-            circleRepository.removeWardCheckInListener(entry.getKey(), entry.getValue());
+        for (ListenerRegistration reg : checkInListeners.values()) {
+            if (reg != null) reg.remove();
         }
         checkInListeners.clear();
 
-        for (Map.Entry<String, ValueEventListener> entry : alertsListeners.entrySet()) {
-            circleRepository.removeWardAlertsListener(entry.getKey(), entry.getValue());
+        for (ListenerRegistration reg : alertsListeners.values()) {
+            if (reg != null) reg.remove();
         }
         alertsListeners.clear();
     }

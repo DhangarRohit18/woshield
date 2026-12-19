@@ -2,7 +2,7 @@
   "name": "woshield-functions",
   "description": "WoShield Firebase Cloud Functions for privileged SOS fanout, check-in escalation, admin role verification, and AI proxy forwarding.",
   "scripts": {
-    "serve": "firebase emulators:start --only functions,database",
+    "serve": "firebase emulators:start --only functions,firestore",
     "shell": "firebase functions:shell",
     "start": "npm run shell",
     "deploy": "firebase deploy --only functions"

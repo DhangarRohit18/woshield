@@ -14,9 +14,9 @@ import com.example.woshield.data.local.WoShieldDatabase;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ServerValue;
+import com.google.firebase.firestore.FieldValue;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.SetOptions;
 
 import java.util.HashMap;
 import java.util.List;
@@ -58,14 +58,15 @@ public class EmergencyOutboxSyncWorker extends Worker {
         }
 
         String uid = currentUser.getUid();
-        DatabaseReference rootRef = FirebaseDatabase.getInstance().getReference();
+        FirebaseFirestore db = FirebaseFirestore.getInstance();
         boolean allSucceeded = true;
 
         for (PendingEmergencyEventEntity event : pending) {
             try {
                 Map<String, Object> alertPayload = buildFirebaseAlertPayload(event, uid);
                 Tasks.await(
-                        rootRef.child("emergencyAlerts").child(event.alertId).updateChildren(alertPayload),
+                        db.collection("emergencyAlerts").document(event.alertId)
+                                .set(alertPayload, SetOptions.merge()),
                         10, TimeUnit.SECONDS);
 
                 // Keep user-scoped compatibility feed using deterministic alertId key
@@ -80,7 +81,9 @@ public class EmergencyOutboxSyncWorker extends Worker {
                 compatLog.triggerSource = event.triggerSource;
                 compatLog.syncedFromOffline = true;
                 Tasks.await(
-                        rootRef.child("alerts").child(uid).child(event.alertId).setValue(compatLog),
+                        db.collection("Users").document(uid)
+                                .collection("alerts").document(event.alertId)
+                                .set(compatLog, SetOptions.merge()),
                         10, TimeUnit.SECONDS);
 
                 dao.updateCloudSync(
@@ -117,8 +120,11 @@ public class EmergencyOutboxSyncWorker extends Worker {
         payload.put("longitude", event.longitude);
         payload.put("accuracyMeters", event.accuracyMeters);
         payload.put("hasValidLocation", event.hasValidLocation);
+        payload.put("timestamp", event.timestampMs);
         payload.put("timestampMs", event.timestampMs);
-        payload.put("serverTimestamp", ServerValue.TIMESTAMP);
+        payload.put("serverTimestamp", FieldValue.serverTimestamp());
+        payload.put("status", "ACTIVE");
+        payload.put("sourceDevice", "ANDROID_APP");
         payload.put("dispatchStatus", PendingEmergencyEventEntity.DISPATCH_SYNCED);
         payload.put("smsDeliveryStatus", event.smsDeliveryStatus);
         payload.put("contactsAlerted", event.contactsAlerted);

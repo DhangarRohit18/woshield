@@ -19,9 +19,9 @@ import androidx.appcompat.widget.Toolbar;
 
 import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.ValueEventListener;
+import com.example.woshield.core.ResultCallback;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.ListenerRegistration;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -33,6 +33,7 @@ public class RoutineFormActivity extends AppCompatActivity {
     private static final String[] CATEGORIES = {"College", "Office", "Gym", "Commute", "Custom"};
 
     private EditText etTitle, etStartLoc, etDestination;
+    private ListenerRegistration safePlacesRegistration;
     private Spinner spinnerCategory;
     private TextView tvStartTimeVal, tvArrivalTimeVal, tvCalculatedDuration, tvSafeStopsLabel;
 
@@ -159,22 +160,20 @@ public class RoutineFormActivity extends AppCompatActivity {
     }
 
     private void loadAvailableSafePlaces() {
-        safePlaceRepository.listenToSafePlaces(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                availableSafePlaces.clear();
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    SafePlace place = ds.getValue(SafePlace.class);
-                    if (place != null) {
-                        if (place.getId() == null) place.setId(ds.getKey());
-                        availableSafePlaces.add(place);
-                    }
+        if (safePlacesRegistration != null) {
+            safePlacesRegistration.remove();
+        }
+        safePlacesRegistration = safePlaceRepository.listenToSafePlaces((snapshot, error) -> {
+            if (error != null || snapshot == null) return;
+            availableSafePlaces.clear();
+            for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                SafePlace place = ds.toObject(SafePlace.class);
+                if (place != null) {
+                    if (place.getId() == null) place.setId(ds.getId());
+                    availableSafePlaces.add(place);
                 }
-                updateSafeStopsLabel();
             }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {}
+            updateSafeStopsLabel();
         });
     }
 
@@ -330,8 +329,9 @@ public class RoutineFormActivity extends AppCompatActivity {
         routineToSave.setReminderNotificationEnabled(switchReminders.isChecked());
         routineToSave.setCheckInEnabled(switchCheckIn.isChecked());
 
-        routineRepository.saveRoutine(routineToSave, (error, ref) -> {
-            if (error == null) {
+        routineRepository.saveRoutine(routineToSave, new ResultCallback<Void>() {
+            @Override
+            public void onSuccess(Void result) {
                 if (routineToSave.isEnabled() && routineToSave.isReminderNotificationEnabled()) {
                     RoutineScheduler.scheduleRoutine(RoutineFormActivity.this, routineToSave);
                 } else {
@@ -339,9 +339,21 @@ public class RoutineFormActivity extends AppCompatActivity {
                 }
                 Toast.makeText(RoutineFormActivity.this, "Routine saved successfully", Toast.LENGTH_SHORT).show();
                 finish();
-            } else {
-                Toast.makeText(RoutineFormActivity.this, "Failed to save: " + error.getMessage(), Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                Toast.makeText(RoutineFormActivity.this, "Failed to save: " + errorMessage, Toast.LENGTH_SHORT).show();
             }
         });
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (safePlacesRegistration != null) {
+            safePlacesRegistration.remove();
+            safePlacesRegistration = null;
+        }
     }
 }

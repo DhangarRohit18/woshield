@@ -23,9 +23,7 @@ import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.ListenerRegistration;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -75,7 +73,7 @@ public class SmartCheckInActivity extends AppCompatActivity {
     private CheckIn currentCheckIn;
     private String checkInId;
     private CountDownTimer countDownTimer;
-    private ValueEventListener firebaseListener;
+    private ListenerRegistration firestoreListener;
     private boolean isSubmitting = false;
 
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("hh:mm a", Locale.getDefault());
@@ -250,28 +248,25 @@ public class SmartCheckInActivity extends AppCompatActivity {
 
     private void attachRealtimeListener(String id) {
         detachRealtimeListener();
-        firebaseListener = new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                CheckIn updated = snapshot.getValue(CheckIn.class);
-                if (updated != null && !isFinishing() && !isDestroyed()) {
+        firestoreListener = repository.attachCheckInListener(id, (snapshot, error) -> {
+            if (error != null) {
+                Log.e(TAG, "Check-in listener cancelled", error);
+                return;
+            }
+            if (snapshot != null && snapshot.exists() && !isFinishing() && !isDestroyed()) {
+                CheckIn updated = snapshot.toObject(CheckIn.class);
+                if (updated != null) {
                     currentCheckIn = updated;
                     bindCheckInUi(updated);
                 }
             }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                Log.e(TAG, "Check-in listener cancelled", error.toException());
-            }
-        };
-        repository.attachCheckInListener(id, firebaseListener);
+        });
     }
 
     private void detachRealtimeListener() {
-        if (firebaseListener != null && checkInId != null) {
-            repository.removeCheckInListener(checkInId, firebaseListener);
-            firebaseListener = null;
+        if (firestoreListener != null) {
+            firestoreListener.remove();
+            firestoreListener = null;
         }
     }
 

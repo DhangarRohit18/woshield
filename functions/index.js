@@ -1,4 +1,4 @@
-const { onValueCreated } = require("firebase-functions/v2/database");
+const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onRequest, HttpsError, onCall } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
@@ -6,46 +6,64 @@ const admin = require("firebase-admin");
 admin.initializeApp();
 
 /**
- * Triggered whenever a new emergency alert is persisted under /emergencyAlerts/{alertId}.
- * Reads authorized Family Circle guardians from /circle_members/{ownerUid} and pushes
- * high-priority FCM alerts without exposing private data publicly.
+ * Triggered whenever a new emergency alert is persisted in Firestore under
+ * emergencyAlerts/{alertId} (by the Android app or the ESP32-S3 hardware pendant).
+ * Reads authorized Family Circle guardians from circle_members/{ownerUid}/members
+ * and pushes high-priority FCM alerts without exposing private data publicly.
  */
-exports.fanoutSosToFamilyCircle = onValueCreated(
-  "/emergencyAlerts/{alertId}",
+exports.fanoutSosToFamilyCircle = onDocumentCreated(
+  "emergencyAlerts/{alertId}",
   async (event) => {
-    const alertData = event.data.val();
+    const snapshot = event.data;
+    if (!snapshot) {
+      return null;
+    }
+
+    const alertData = snapshot.data();
     const alertId = event.params.alertId;
     if (!alertData || !alertData.ownerUid) {
       return null;
     }
 
     const ownerUid = alertData.ownerUid;
-    const db = admin.database();
-    const membersSnap = await db.ref(`/circle_members/${ownerUid}`).once("value");
-    if (!membersSnap.exists()) {
+    const db = admin.firestore();
+    const membersSnap = await db
+      .collection("circle_members")
+      .doc(ownerUid)
+      .collection("members")
+      .get();
+
+    if (membersSnap.empty) {
       return null;
     }
 
     const tokens = [];
-    const notificationWrites = {};
+    const batch = db.batch();
     const now = Date.now();
+    let hasWrites = false;
 
-    const members = membersSnap.val();
-    const memberUids = Object.keys(members);
-    for (const guardianUid of memberUids) {
-      const record = members[guardianUid];
-      const perms = record && record.permissions ? record.permissions : {};
+    for (const memberDoc of membersSnap.docs) {
+      const guardianUid = memberDoc.id;
+      const record = memberDoc.data() || {};
+      const perms = record.permissions || {};
       if (perms.canReceiveSosAlerts !== true) {
         continue;
       }
 
-      const tokenSnap = await db.ref(`/Users/${guardianUid}/fcmToken`).once("value");
-      const token = tokenSnap.val();
+      const userSnap = await db.collection("Users").doc(guardianUid).get();
+      const userData = userSnap.exists ? userSnap.data() : null;
+      const token = userData && userData.fcmToken;
       if (typeof token === "string" && token.length > 0) {
         tokens.push(token);
       }
 
-      notificationWrites[`/notifications/${guardianUid}/${alertId}`] = {
+      const notifRef = db
+        .collection("Users")
+        .doc(guardianUid)
+        .collection("notifications")
+        .doc(alertId);
+
+      batch.set(notifRef, {
         alertId,
         type: "FAMILY_SOS",
         wardUid: ownerUid,
@@ -53,11 +71,12 @@ exports.fanoutSosToFamilyCircle = onValueCreated(
         reason: alertData.reason || "Emergency SOS activated",
         createdAt: now,
         read: false,
-      };
+      });
+      hasWrites = true;
     }
 
-    if (Object.keys(notificationWrites).length > 0) {
-      await db.ref().update(notificationWrites);
+    if (hasWrites) {
+      await batch.commit();
     }
 
     if (tokens.length > 0) {
@@ -86,47 +105,89 @@ exports.fanoutSosToFamilyCircle = onValueCreated(
  * or network after starting a deadline.
  */
 exports.escalateOverdueCheckIns = onSchedule("every 5 minutes", async () => {
-  const db = admin.database();
+  const db = admin.firestore();
   const now = Date.now();
   const checkInsSnap = await db
-    .ref("/checkIns")
-    .orderByChild("status")
-    .equalTo("ACTIVE")
-    .once("value");
+    .collection("checkIns")
+    .where("status", "==", "ACTIVE")
+    .get();
 
-  if (!checkInsSnap.exists()) {
+  if (checkInsSnap.empty) {
     return null;
   }
 
-  const updates = {};
-  checkInsSnap.forEach((child) => {
-    const item = child.val();
+  const batch = db.batch();
+  let writeCount = 0;
+
+  checkInsSnap.forEach((docSnap) => {
+    const item = docSnap.data();
     const graceMs = Number(item.gracePeriodMs || 180000);
-    if (item && Number(item.deadlineTimestamp) + graceMs < now && item.ownerUid) {
-      const checkInId = child.key;
+    const deadlineMs = Number(item.deadlineTimestamp || item.deadlineAt || 0);
+    if (item && deadlineMs > 0 && deadlineMs + graceMs < now && item.ownerUid) {
+      const checkInId = docSnap.id;
       const alertId = `chk_${checkInId}`;
-      updates[`/checkIns/${checkInId}/status`] = "ESCALATED";
-      updates[`/checkIns/${checkInId}/escalatedAt`] = now;
-      updates[`/emergencyAlerts/${alertId}`] = {
-        alertId,
-        ownerUid: item.ownerUid,
-        triggerSource: "CLOUD_CHECKIN_ESCALATION",
-        reason: "Check-in deadline and grace period expired without confirmation.",
-        timestamp: now,
-        status: "ACTIVE",
-      };
+
+      batch.update(docSnap.ref, {
+        status: "ESCALATED",
+        escalatedAt: now,
+      });
+
+      const userCheckInRef = db
+        .collection("Users")
+        .doc(item.ownerUid)
+        .collection("checkIns")
+        .doc(checkInId);
+      batch.set(
+        userCheckInRef,
+        { status: "ESCALATED", escalatedAt: now },
+        { merge: true }
+      );
+
+      const alertRef = db.collection("emergencyAlerts").doc(alertId);
+      batch.set(
+        alertRef,
+        {
+          alertId,
+          ownerUid: item.ownerUid,
+          triggerSource: "CLOUD_CHECKIN_ESCALATION",
+          reason: "Check-in deadline and grace period expired without confirmation.",
+          timestamp: now,
+          status: "ACTIVE",
+        },
+        { merge: true }
+      );
+
+      const userAlertRef = db
+        .collection("Users")
+        .doc(item.ownerUid)
+        .collection("alerts")
+        .doc(alertId);
+      batch.set(
+        userAlertRef,
+        {
+          alertId,
+          ownerUid: item.ownerUid,
+          triggerSource: "CLOUD_CHECKIN_ESCALATION",
+          reason: "Check-in deadline and grace period expired without confirmation.",
+          timestamp: now,
+          status: "ACTIVE",
+        },
+        { merge: true }
+      );
+
+      writeCount += 1;
     }
   });
 
-  if (Object.keys(updates).length > 0) {
-    await db.ref().update(updates);
+  if (writeCount > 0) {
+    await batch.commit();
   }
   return null;
 });
 
 /**
  * Privileged admin role provisioning callable: verifies existing super-admin custom claim
- * before granting admin claims (prevents client-side RTDB role spoofing).
+ * before granting admin claims (prevents client-side Firestore role spoofing).
  */
 exports.setAdminRole = onCall(async (request) => {
   if (!request.auth || request.auth.token.admin !== true) {
@@ -139,13 +200,17 @@ exports.setAdminRole = onCall(async (request) => {
   }
 
   await admin.auth().setCustomUserClaims(targetUid, { admin: grantAdmin });
-  await admin.database().ref(`/Users/${targetUid}/role`).set(grantAdmin ? "admin" : "user");
+  await admin
+    .firestore()
+    .collection("Users")
+    .doc(targetUid)
+    .set({ role: grantAdmin ? "admin" : "user" }, { merge: true });
   return { uid: targetUid, admin: grantAdmin };
 });
 
 /**
  * Authenticated Safety Companion AI proxy keeping LLM API keys strictly server-side
- * (configured via Cloud Functions environment secrets GROQ_API_KEY / OPENAI_API_KEY).
+ * (configured via Cloud Functions environment secrets GROQ_API_KEY).
  */
 exports.safetyCompanionProxy = onRequest({ cors: false }, async (req, res) => {
   if (req.method !== "POST") {

@@ -47,7 +47,7 @@ public class CheckIn implements Serializable {
     private boolean locationAuthorized;
     private long updatedAt;
 
-    // Required default constructor for Firebase DataSnapshot.getValue(CheckIn.class)
+    // Required default constructor for Cloud Firestore DocumentSnapshot.toObject(CheckIn.class)
     public CheckIn() {
         this.status = STATUS_PENDING;
         this.escalationPolicy = POLICY_NOTIFY_CONTACTS;

@@ -3,18 +3,15 @@ package com.example.woshield;
 import android.os.Bundle;
 import android.widget.Toast;
 
-import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.woshield.admin.AdminModerationService;
 import com.example.woshield.core.ResultCallback;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,8 +26,7 @@ public class DangerZoneApprovalActivity extends AppCompatActivity {
     private DangerZoneAdapter adapter;
     private final List<Dataholder> list = new ArrayList<>();
     private final List<String> keys = new ArrayList<>();
-    private DatabaseReference ref;
-    private ValueEventListener zonesListener;
+    private ListenerRegistration zonesRegistration;
     private AdminModerationService moderationService;
 
     @Override
@@ -48,8 +44,6 @@ public class DangerZoneApprovalActivity extends AppCompatActivity {
 
         recyclerView = findViewById(R.id.rvDangerZones);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
-
-        ref = FirebaseDatabase.getInstance().getReference("DangerZones");
 
         adapter = new DangerZoneAdapter(list, keys, new DangerZoneAdapter.OnActionClickListener() {
             @Override
@@ -85,37 +79,37 @@ public class DangerZoneApprovalActivity extends AppCompatActivity {
 
         recyclerView.setAdapter(adapter);
 
-        zonesListener = new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                list.clear();
-                keys.clear();
-
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    Dataholder d = ds.getValue(Dataholder.class);
-                    if (d != null && "pending".equals(d.getStatus())) {
-                        list.add(d);
-                        keys.add(ds.getKey());
+        zonesRegistration = FirebaseFirestore.getInstance()
+                .collection("DangerZones")
+                .whereEqualTo("status", "pending")
+                .limit(100)
+                .addSnapshotListener((snapshot, error) -> {
+                    if (error != null) {
+                        Toast.makeText(DangerZoneApprovalActivity.this, "Failed loading queue", Toast.LENGTH_SHORT).show();
+                        return;
                     }
-                }
-                Collections.reverse(list);
-                Collections.reverse(keys);
-                adapter.notifyDataSetChanged();
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                Toast.makeText(DangerZoneApprovalActivity.this, "Failed loading queue", Toast.LENGTH_SHORT).show();
-            }
-        };
-        ref.limitToLast(100).addValueEventListener(zonesListener);
+                    if (snapshot == null) return;
+                    list.clear();
+                    keys.clear();
+                    for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                        Dataholder d = ds.toObject(Dataholder.class);
+                        if (d != null && "pending".equals(d.getStatus())) {
+                            list.add(d);
+                            keys.add(ds.getId());
+                        }
+                    }
+                    Collections.reverse(list);
+                    Collections.reverse(keys);
+                    adapter.notifyDataSetChanged();
+                });
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (ref != null && zonesListener != null) {
-            ref.removeEventListener(zonesListener);
+        if (zonesRegistration != null) {
+            zonesRegistration.remove();
+            zonesRegistration = null;
         }
     }
 }

@@ -17,11 +17,12 @@
 # Gson
 -keep class com.google.gson.** { *; }
 
-# Firebase RTDB & Cloudinary
+# Cloud Firestore & Cloudinary
 -keepattributes Exceptions
 -keepclassmembers class * {
-    @com.google.firebase.database.PropertyName <fields>;
-    @com.google.firebase.database.PropertyName <methods>;
+    @com.google.firebase.firestore.PropertyName <fields>;
+    @com.google.firebase.firestore.PropertyName <methods>;
+    @com.google.firebase.firestore.IgnoreExtraProperties <fields>;
 }
 -dontwarn com.cloudinary.**
 

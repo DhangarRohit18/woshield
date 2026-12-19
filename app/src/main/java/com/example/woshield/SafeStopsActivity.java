@@ -24,9 +24,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseError;
-import com.google.firebase.database.ValueEventListener;
+import com.example.woshield.core.ResultCallback;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.ListenerRegistration;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,7 +37,7 @@ public class SafeStopsActivity extends AppCompatActivity implements SafePlaceAda
     private SafePlaceAdapter adapter;
     private final List<SafePlace> placeList = new ArrayList<>();
     private SafePlaceRepository repository;
-    private ValueEventListener placesListener;
+    private ListenerRegistration placesRegistration;
 
     private ProgressBar progressBar;
     private MaterialCardView cardEmpty;
@@ -86,35 +86,28 @@ public class SafeStopsActivity extends AppCompatActivity implements SafePlaceAda
 
     private void loadSafePlaces() {
         progressBar.setVisibility(View.VISIBLE);
-        placesListener = new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                if (isFinishing() || isDestroyed()) return;
-                progressBar.setVisibility(View.GONE);
-                placeList.clear();
-
-                for (DataSnapshot ds : snapshot.getChildren()) {
-                    SafePlace place = ds.getValue(SafePlace.class);
-                    if (place != null) {
-                        if (place.getId() == null) place.setId(ds.getKey());
-                        placeList.add(place);
-                    }
-                }
-
-                adapter.notifyDataSetChanged();
-                updateUIState();
-            }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                if (isFinishing() || isDestroyed()) return;
-                progressBar.setVisibility(View.GONE);
+        placesRegistration = repository.listenToSafePlaces((snapshot, error) -> {
+            if (isFinishing() || isDestroyed()) return;
+            progressBar.setVisibility(View.GONE);
+            if (error != null) {
                 Toast.makeText(SafeStopsActivity.this, "Failed to load safe places: " + error.getMessage(), Toast.LENGTH_SHORT).show();
                 updateUIState();
+                return;
             }
-        };
+            if (snapshot == null) return;
+            placeList.clear();
 
-        repository.listenToSafePlaces(placesListener);
+            for (DocumentSnapshot ds : snapshot.getDocuments()) {
+                SafePlace place = ds.toObject(SafePlace.class);
+                if (place != null) {
+                    if (place.getId() == null) place.setId(ds.getId());
+                    placeList.add(place);
+                }
+            }
+
+            adapter.notifyDataSetChanged();
+            updateUIState();
+        });
     }
 
     private void updateUIState() {
@@ -216,12 +209,16 @@ public class SafeStopsActivity extends AppCompatActivity implements SafePlaceAda
             placeToSave.setNotes(notes);
             placeToSave.setTrusted(isTrusted);
 
-            repository.saveSafePlace(placeToSave, (error, ref) -> {
-                if (error == null) {
+            repository.saveSafePlace(placeToSave, new ResultCallback<Void>() {
+                @Override
+                public void onSuccess(Void result) {
                     Toast.makeText(SafeStopsActivity.this, "Safe place saved successfully", Toast.LENGTH_SHORT).show();
                     dialog.dismiss();
-                } else {
-                    Toast.makeText(SafeStopsActivity.this, "Failed to save: " + error.getMessage(), Toast.LENGTH_SHORT).show();
+                }
+
+                @Override
+                public void onError(String errorMessage) {
+                    Toast.makeText(SafeStopsActivity.this, "Failed to save: " + errorMessage, Toast.LENGTH_SHORT).show();
                 }
             });
         });
@@ -232,9 +229,13 @@ public class SafeStopsActivity extends AppCompatActivity implements SafePlaceAda
     @Override
     public void onToggleTrusted(SafePlace place) {
         boolean newTrusted = !place.isTrusted();
-        repository.toggleTrusted(place.getId(), newTrusted, (error, ref) -> {
-            if (error != null) {
-                Toast.makeText(this, "Error updating status: " + error.getMessage(), Toast.LENGTH_SHORT).show();
+        repository.toggleTrusted(place.getId(), newTrusted, new ResultCallback<Void>() {
+            @Override
+            public void onSuccess(Void result) {}
+
+            @Override
+            public void onError(String errorMessage) {
+                Toast.makeText(SafeStopsActivity.this, "Error updating status: " + errorMessage, Toast.LENGTH_SHORT).show();
             }
         });
     }
@@ -250,11 +251,15 @@ public class SafeStopsActivity extends AppCompatActivity implements SafePlaceAda
                 .setTitle("Delete Safe Place")
                 .setMessage("Are you sure you want to remove '" + place.getName() + "'?")
                 .setPositiveButton("Delete", (dialog, which) -> {
-                    repository.deleteSafePlace(place.getId(), (error, ref) -> {
-                        if (error == null) {
+                    repository.deleteSafePlace(place.getId(), new ResultCallback<Void>() {
+                        @Override
+                        public void onSuccess(Void result) {
                             Toast.makeText(SafeStopsActivity.this, "Safe place removed", Toast.LENGTH_SHORT).show();
-                        } else {
-                            Toast.makeText(SafeStopsActivity.this, "Failed to delete: " + error.getMessage(), Toast.LENGTH_SHORT).show();
+                        }
+
+                        @Override
+                        public void onError(String errorMessage) {
+                            Toast.makeText(SafeStopsActivity.this, "Failed to delete: " + errorMessage, Toast.LENGTH_SHORT).show();
                         }
                     });
                 })
@@ -315,8 +320,9 @@ public class SafeStopsActivity extends AppCompatActivity implements SafePlaceAda
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (repository != null && placesListener != null) {
-            repository.removeSafePlacesListener(placesListener);
+        if (placesRegistration != null) {
+            placesRegistration.remove();
+            placesRegistration = null;
         }
     }
 }
