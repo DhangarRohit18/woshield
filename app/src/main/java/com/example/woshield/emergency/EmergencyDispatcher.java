@@ -175,7 +175,9 @@ public class EmergencyDispatcher implements EmergencyDispatchService {
             dispatchOfflineMeshIfEnabled(alertId, request, lat, lon, timestampMs);
         }
 
-        // Persist durable outbox event + audit entry asynchronously, then enqueue WorkManager sync
+        // Persist durable outbox event + audit entry asynchronously, then push immediately & enqueue WorkManager fallback
+        final java.util.List<java.util.Map<String, String>> notifiedContacts =
+                EmergencyOutboxSyncWorker.buildNotifiedContacts(appContext);
         executors.diskIO().execute(() -> {
             try {
                 database.pendingEmergencyDao().upsert(event);
@@ -192,7 +194,21 @@ public class EmergencyDispatcher implements EmergencyDispatchService {
             } catch (Exception e) {
                 Log.e(TAG, "Failed persisting pending emergency event to Room outbox", e);
             }
-            scheduleCloudOutboxSync();
+            executors.networkIO().execute(() -> {
+                try {
+                    EmergencyOutboxSyncWorker.pushEventToFirestoreBlocking(appContext, event, smsBody, notifiedContacts);
+                    database.pendingEmergencyDao().updateCloudSync(
+                            event.alertId,
+                            PendingEmergencyEventEntity.CLOUD_SYNCED,
+                            PendingEmergencyEventEntity.DISPATCH_SYNCED,
+                            event.retryCount,
+                            null,
+                            System.currentTimeMillis());
+                } catch (Exception syncEx) {
+                    Log.w(TAG, "Immediate Firestore SOS push deferred to WorkManager: " + syncEx.getMessage());
+                    scheduleCloudOutboxSync();
+                }
+            });
         });
 
         String summary = buildSummary(alertId, smsResult, hasValidLocation);

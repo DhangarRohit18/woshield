@@ -103,12 +103,12 @@ service cloud.firestore {
       }
 
       match /alerts/{alertId} {
-        allow read: if isOwner(uid) || isGuardianWith(uid, 'canReceiveSosAlerts') || isPairedHardwareOwner(uid);
+        allow read: if isOwner(uid) || isAdmin() || isGuardianWith(uid, 'canReceiveSosAlerts') || isPairedHardwareOwner(uid);
         allow create: if isOwner(uid) && hasValidCoords(request.resource.data);
         allow update: if (isOwner(uid) && hasValidCoords(request.resource.data))
-          || (isGuardianWith(uid, 'canAcknowledgeAlerts')
+          || ((isAdmin() || isGuardianWith(uid, 'canAcknowledgeAlerts'))
               && request.resource.data.diff(resource.data).affectedKeys()
-                  .hasOnly(['status', 'acknowledgedAt', 'acknowledgedBy', 'resolvedAt'])
+                  .hasOnly(['status', 'acknowledgedAt', 'acknowledgedBy', 'resolvedAt', 'pcrUnit', 'etaMinutes'])
               && request.resource.data.status is string);
         allow delete: if isOwner(uid);
       }
@@ -142,12 +142,14 @@ service cloud.firestore {
     }
 
     match /emergencyContacts/{uid} {
-      allow read, write: if isOwner(uid);
+      allow read: if isOwner(uid) || isAdmin() || isGuardianWith(uid, 'canReceiveSosAlerts');
+      allow write: if isOwner(uid);
     }
 
     match /emergencyAlerts/{alertId} {
       allow read: if isSignedIn()
-        && (resource.data.ownerUid == request.auth.uid
+        && (isAdmin()
+            || resource.data.ownerUid == request.auth.uid
             || isGuardianWith(resource.data.ownerUid, 'canReceiveSosAlerts')
             || isPairedHardwareOwner(resource.data.ownerUid));
       allow create: if isSignedIn()
@@ -157,9 +159,13 @@ service cloud.firestore {
         && request.resource.data.timestamp is number
         && hasValidCoords(request.resource.data);
       allow update: if isSignedIn()
-        && resource.data.ownerUid == request.auth.uid
-        && request.resource.data.ownerUid == request.auth.uid
-        && hasValidCoords(request.resource.data);
+        && ((resource.data.ownerUid == request.auth.uid
+                && request.resource.data.ownerUid == request.auth.uid
+                && hasValidCoords(request.resource.data))
+            || ((isAdmin() || isGuardianWith(resource.data.ownerUid, 'canAcknowledgeAlerts'))
+                && request.resource.data.diff(resource.data).affectedKeys()
+                    .hasOnly(['status', 'acknowledgedAt', 'acknowledgedBy', 'resolvedAt', 'pcrUnit', 'etaMinutes'])
+                && request.resource.data.status is string));
       allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
     }
 
@@ -170,7 +176,7 @@ service cloud.firestore {
     }
 
     match /LiveLocations/{uid} {
-      allow read: if isOwner(uid) || isGuardianWith(uid, 'canViewLiveLocation') || isPairedHardwareOwner(uid);
+      allow read: if isOwner(uid) || isAdmin() || isGuardianWith(uid, 'canViewLiveLocation') || isPairedHardwareOwner(uid);
       allow create, update: if isOwner(uid) && hasValidCoords(request.resource.data);
       allow delete: if isOwner(uid);
     }
